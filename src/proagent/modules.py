@@ -1,4 +1,4 @@
-import openai
+from openai import OpenAI
 from rich import print as rprint
 import time
 from typing import Union
@@ -14,6 +14,7 @@ TOKEN_LIMIT_TABLE = {
     "gpt-4-0314": 8192,
     "gpt-4-32k": 32768,
     "gpt-4-32k-0314": 32768,
+    "gpt-5.1": 128000,
 }
 
 
@@ -23,7 +24,7 @@ class Module(object):
     """
     def __init__(self, 
                  role_messages, 
-                 model="gpt-3.5-turbo-0301",
+                 model="gpt-5.1",
                  retrival_method="recent_k",
                  K=3):
         '''
@@ -64,9 +65,15 @@ class Module(object):
     def query_messages(self)->list:
         return self.instruction_head_list + self.cache_list + [self.current_user_message]
     
+    def _make_client(self, key, api_base=None):
+        client_kwargs = {"api_key": key}
+        if api_base:
+            client_kwargs["base_url"] = api_base
+        return OpenAI(**client_kwargs)
+
     @retry_with_exponential_backoff
-    def query(self, key, stop=None, temperature=0.0, debug_mode = 'Y', trace = True):
-        openai.api_key = key 
+    def query(self, key, api_base=None, stop=None, temperature=0.0, debug_mode = 'Y', trace = True):
+        client = self._make_client(key, api_base)
         rec = self.K  
         if trace == True: 
             self.K = 0 
@@ -76,7 +83,6 @@ class Module(object):
             messages[len(messages) - 1]['content'] += " Based on the failure explanation and scene description, analyze and plan again." 
         self.K = rec 
         response = "" 
-        # print('\n\nmessages = \n\n{}\n\n'.format(messages))
         get_response = False
         retry_count = 0
         
@@ -87,21 +93,21 @@ class Module(object):
             try:  
                 if self.model in ['text-davinci-003']:
                     prompt = convert_messages_to_prompt(messages) 
-                    response = openai.Completion.create(
+                    response = client.completions.create(
                         model=self.model,
                         prompt=prompt,
                         stop=stop,
                         temperature=temperature, 
-                        max_tokens = 256
+                        max_tokens=256,
                     )
                     time.sleep(10)  
-                elif 'gpt' in self.model:
-                    response = openai.ChatCompletion.create(
+                elif self.chat_model or 'gpt' in self.model:
+                    response = client.chat.completions.create(
                         model=self.model,
                         messages=messages,
                         stop=stop,
                         temperature=temperature, 
-                        max_tokens = 256
+                        max_tokens=256,
                     )
                     time.sleep(10) 
                 else:
@@ -119,9 +125,9 @@ class Module(object):
         if self.model == 'claude': 
             return response 
         elif self.model in ['text-davinci-003']:
-            return response["choices"][0]["text"]
-        elif self.model in ['gpt-3.5-turbo-16k', 'gpt-3.5-turbo-0301', 'gpt-3.5-turbo', 'gpt-4', 'gpt-4-0314']:
-            return response["choices"][0]["message"]["content"]
+            return response.choices[0].text
+        elif self.chat_model or 'gpt' in self.model:
+            return response.choices[0].message.content
 
     def restrict_dialogue(self):
         """

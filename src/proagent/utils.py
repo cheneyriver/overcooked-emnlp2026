@@ -2,7 +2,12 @@ import random
 import time
 
 import numpy as np
-import openai
+
+try:
+    from openai import RateLimitError
+except ImportError:
+    import openai
+    RateLimitError = openai.error.RateLimitError
 
 
 from overcooked_ai_py.mdp.actions import Action, Direction
@@ -79,7 +84,7 @@ def retry_with_exponential_backoff(
         exponential_base: float = 2,
         jitter: bool = True,
         max_retries: int = 10,
-        errors: tuple = (openai.error.RateLimitError,),
+        errors: tuple = (RateLimitError,),
 ):
 
     def wrapper(*args, **kwargs):

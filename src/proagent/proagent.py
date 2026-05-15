@@ -10,9 +10,11 @@ from overcooked_ai_py.planning.search import find_path
 from overcooked_ai_py.planning.search import get_intersect_counter 
 from overcooked_ai_py.planning.search import query_counter_states 
 
-cwd = os.getcwd()
-openai_key_file = os.path.join(cwd, "openai_key.txt")
-PROMPT_DIR = os.path.join(cwd, "prompts")
+# Resolve paths from src/ (not process cwd) so keys load when run from repo root.
+_src_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+openai_key_file = os.path.join(_src_dir, "openai_key.txt")
+openai_base_file = os.path.join(_src_dir, "openai_api_base.txt")
+PROMPT_DIR = os.path.join(_src_dir, "prompts")
 
 NAME_TO_ACTION = {
 	"NORTH": Direction.NORTH,
@@ -28,26 +30,48 @@ class ProAgent(object):
 	"""
 	This agent uses GPT-3.5 to generate actions.
 	"""
-	def __init__(self, model="gpt-3.5-turbo-0301"):
+	def __init__(self, model="gpt-5.1"):
 		self.agent_index = None
 		self.model = model
 
 		self.openai_api_keys = []
 		self.load_openai_keys()
+		self.openai_api_base = None
+		self.load_openai_api_base()
 		self.key_rotation = True
 
 	def load_openai_keys(self):
 		with open(openai_key_file, "r") as f:
 			context = f.read()
-		self.openai_api_keys = context.split('\n')
+		self.openai_api_keys = [
+			line.strip() for line in context.splitlines() if line.strip()
+		]
+		if not self.openai_api_keys:
+			raise ValueError(
+				f"No API key found in {openai_key_file}. "
+				"Put one key per line with no blank lines."
+			)
+
+	def load_openai_api_base(self):
+		if os.path.exists(openai_base_file):
+			with open(openai_base_file, "r") as f:
+				self.openai_api_base = f.read().strip()
+		else:
+			self.openai_api_base = None
 
 	def openai_api_key(self):
 		if self.key_rotation:
 			self.update_openai_key()
-		return self.openai_api_keys[0]
+		key = self.openai_api_keys[0]
+		if not key:
+			raise ValueError(f"Empty API key in {openai_key_file}")
+		return key
 
 	def update_openai_key(self):
 		self.openai_api_keys.append(self.openai_api_keys.pop(0))
+
+	def openai_api_base_url(self):
+		return self.openai_api_base
 
 	def set_agent_index(self, agent_index):
 		raise NotImplementedError
@@ -67,7 +91,7 @@ class ProMediumLevelAgent(ProAgent):
 			self,
 			mlam,
 			layout,
-			model='gpt-3.5-turbo-0301',
+			model='gpt-5.1',
 			prompt_level='l2-ap', # ['l1-p', 'l2-ap', 'l3-aip']
 			belief_revision=False,
 			retrival_method="recent_k",
@@ -510,7 +534,16 @@ class ProMediumLevelAgent(ProAgent):
 
 		state_message = {"role": "user", "content": state_prompt}
 		self.planner.current_user_message = state_message
-		response = self.planner.query(key=self.openai_api_key(), stop='Scene', trace = self.trace)
+		# Do not pass stop='Scene' to the API: ChatAnywhere returns 503 with stop
+		# sequences on gpt-5.x. Truncate locally instead (same intent as original).
+		response = self.planner.query(
+			key=self.openai_api_key(),
+			api_base=self.openai_api_base_url(),
+			stop=None,
+			trace=self.trace
+		)
+		if isinstance(response, str) and 'Scene' in response:
+			response = response.split('Scene')[0].strip()
 		
 		if 'wait' not in response:
 			self.planner.add_msg_to_dialog_history(state_message) 
@@ -648,7 +681,10 @@ class ProMediumLevelAgent(ProAgent):
 		print(f"\n~~~~~~~~ Explainer~~~~~~~~\n{failure_feedback}")  
 		failure_message = {"role": "user", "content": failure_feedback}
 		self.explainer.current_user_message = failure_message
-		failure_explanation = self.explainer.query(self.openai_api_key())
+		failure_explanation = self.explainer.query(
+			self.openai_api_key(),
+			api_base=self.openai_api_base_url()
+		)
 		print(failure_explanation)  
 		if "wait" not in failure_explanation or self.layout == 'forced_coodination':
 			self.explainer.add_msg_to_dialog_history({"role": "user", "content": failure_feedback})
@@ -815,6 +851,6 @@ class ProMediumLevelAgent(ProAgent):
 		return action_plan, plan_cost
 	
 class ProPlanningAgent(ProAgent):
-	def __init__(self, model="gpt-3.5-turbo-0301"):
+	def __init__(self, model="gpt-5.1"):
 		super().__init__(model=model)
 
