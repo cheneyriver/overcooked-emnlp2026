@@ -33,6 +33,24 @@ from overcooked_ai_py.mdp.actions import Action
 
 
 from utils import NEW_LAYOUTS, OLD_LAYOUTS, make_agent
+from episode_logging.episode_recorder import EpisodeRecorder
+
+
+def resolve_log_dir(variant, layout, horizon, p0_algo, p1_algo, num_episodes):
+    """Determine experiment log directory once at startup (shared by results + episode traces)."""
+    if variant.get("log_dir"):
+        log_dir = variant["log_dir"]
+    elif variant.get("debug"):
+        timestamp = datetime.datetime.now().strftime("%Y%m%d%H%M%S")
+        log_dir = (
+            f"experiments/{timestamp}_{layout}_{horizon}_"
+            f"{p0_algo}_{p1_algo}_{num_episodes}numep"
+        )
+    else:
+        log_dir = None
+    if log_dir and not os.path.exists(log_dir):
+        os.makedirs(log_dir)
+    return log_dir
 
 
 def main(variant):
@@ -57,11 +75,24 @@ def main(variant):
     p1_algo = variant['p1']
     print(f"\n===P0 agent: {p0_algo} | P1 agent: {p1_algo}===\n")
 
+    gpt_model = variant.get('gpt_model')
+    prompt_level = variant.get('prompt_level')
+    retrival_method = variant.get('retrival_method')
+    K = variant.get('K')
+
+    # Shared log dir for results_*.json and per-episode Skill Graph evidence files
+    log_dir = None
+    recorder = None
+    if variant.get('save'):
+        log_dir = resolve_log_dir(variant, layout, horizon, p0_algo, p1_algo, episode)
+        if log_dir:
+            recorder = EpisodeRecorder(log_dir)
+            print(f"[EpisodeRecorder] logging to {log_dir}")
 
     start_time = time.time()
     results = []
 
-    for i in range(episode):  
+    for ep_idx in range(episode):  
 
         agents_list = []
         for alg in [p0_algo, p1_algo]:
@@ -78,7 +109,7 @@ def main(variant):
                                    belief_revision=belief_revision, 
                                    retrival_method=retrival_method, K=K)
             elif alg == "BC":
-                agent = make_agent(alg, mdp, layout, seed_id=i)
+                agent = make_agent(alg, mdp, layout, seed_id=ep_idx)
             else:
                 agent = make_agent(alg, mdp, layout)
             agents_list.append(agent)
@@ -88,6 +119,18 @@ def main(variant):
 
         env.reset()
         r_total = 0
+        episode_done = False
+
+        if recorder is not None:
+            recorder.start_episode(
+                episode_id=ep_idx,
+                layout=layout,
+                horizon=horizon,
+                p0_algo=p0_algo,
+                p1_algo=p1_algo,
+                variant=variant,
+                mdp=env.mdp,
+            )
 
         if mode == 'exp':
             for t in range(horizon):
@@ -102,16 +145,33 @@ def main(variant):
 
                 obs, reward, done, env_info = env.step(a_t)
 
+                if recorder is not None:
+                    recorder.record_step(
+                        t=t,
+                        state=s_t,
+                        joint_action=a_t,
+                        next_state=obs,
+                        reward=reward,
+                        done=done,
+                        env_info=env_info,
+                        agents=team.agents,
+                        env=env,
+                    )
+
                 ml_actions = obs.ml_actions
                 skills = f""
-                for i, ml_action in enumerate(ml_actions):
+                for pi, ml_action in enumerate(ml_actions):
                     if ml_action == None:
                         continue
-                    skills += f"P{i} finished <{ml_action}>. "
+                    skills += f"P{pi} finished <{ml_action}>. "
                 print(skills)
 
                 r_total += reward
                 rprint("[red]" + f'r: {reward} | total: {r_total}\n\n')
+
+                episode_done = done
+                if done:
+                    break
 
             ## finish one episode
             if p0_algo == "ProAgent"  or p1_algo == "ProAgent":
@@ -127,8 +187,17 @@ def main(variant):
             
         elif mode == 'demo':
             pass
+
+        # Snapshot ProAgent dialog / dicts before next episode's team.reset()
+        if recorder is not None:
+            recorder.finish_episode(
+                total_reward=r_total,
+                agents=team.agents,
+                env=env,
+            )
+            recorder.save_episode()
          
-        print(f"Episode {i+1}/{episode}: {r_total}\n====\n\n")
+        print(f"Episode {ep_idx+1}/{episode}: {r_total}\n====\n\n")
         results.append(r_total)
 
         
@@ -147,14 +216,8 @@ def main(variant):
         print(f'{k}: {v}')
 
     if variant['save']:
-        timestamp = datetime.datetime.now().strftime("%Y%m%d%H%M%S")
-
-        if variant['log_dir'] == None and variant['debug']:
-            log_dir = f"experiments/{timestamp}_{layout}_{horizon}_{p0_algo}_{p1_algo}_{episode}numep"
-            if not os.path.exists(log_dir):
-                os.makedirs(log_dir)
-        else:
-            log_dir = variant['log_dir']
+        if log_dir is None:
+            log_dir = resolve_log_dir(variant, layout, horizon, p0_algo, p1_algo, episode)
 
         print(f"This is {log_dir}")
         if p0_algo == "ProAgent"  or p1_algo == "ProAgent":
@@ -182,7 +245,7 @@ if __name__ == '__main__':
     parser.add_argument('--episode', type=int, default=1, help='Number of episodes')
 
     # these parsers are only required when using ProAgent.
-    parser.add_argument('--gpt_model', type=str, default='gpt-5.1', choices=['text-davinci-003', 'gpt-3.5-turbo-16k', 'gpt-3.5-turbo-0301', 'gpt-3.5-turbo', 'gpt-4', 'gpt-4-0314', 'gpt-5.1'], help='GPT model for ProAgent')
+    parser.add_argument('--gpt_model', type=str, default='gpt-5.1', choices=['text-davinci-003', 'gpt-3.5-turbo-16k', 'gpt-3.5-turbo-0301', 'gpt-3.5-turbo', 'gpt-4', 'gpt-4-0314', 'gpt-4o-mini', 'gpt-5.1'], help='GPT model for ProAgent')
     parser.add_argument('--prompt_level', '-pl', type=str, default='l2-ap', choices=['l1-p', 'l2-ap', 'l3-aip'], help="'l1-p': make plans directly without CoT; 'l2-ap': plans with analysis; 'l3-aip': plans with analysis and intention.")
     parser.add_argument('--belief_revision', '-br', type=boolean_argument, default=False, help='whether we use belief_revision or not')
     parser.add_argument('--retrival_method', type=str, default="recent_k", choices=['recent_k', 'bert_topk'], help='Use similarity-based(BERT, CLIP) retrieval or retrieve recent K history in dialog.')

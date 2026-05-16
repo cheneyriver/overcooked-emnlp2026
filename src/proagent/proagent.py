@@ -129,6 +129,10 @@ class ProMediumLevelAgent(ProAgent):
 		self.possible_motion_goals = None
 		self.pot_id_to_pos = []
 
+		# Per-episode logs for Skill Graph evidence export (see episode_logging/episode_recorder.py)
+		self.episode_llm_log = []
+		self.episode_decision_log = []
+
 		self.layout_prompt = self.generate_layout_prompt()
 
 
@@ -174,6 +178,8 @@ class ProMediumLevelAgent(ProAgent):
 		self.current_timestep = 0
 		self.teammate_ml_actions_dict = {}
 		self.teammate_intentions_dict = {}
+		self.episode_llm_log = []
+		self.episode_decision_log = []
 
 	def set_agent_index(self, agent_index):
 		self.agent_index = agent_index
@@ -570,6 +576,22 @@ class ProMediumLevelAgent(ProAgent):
 
 		if "wait" not in ml_action:
 			self.planner.add_msg_to_dialog_history({"role": "assistant", "content": ml_action})
+
+		ts = getattr(state, "timestep", self.current_timestep)
+		self.episode_llm_log.append({
+			"timestep": ts,
+			"module": "planner",
+			"prompt": state_prompt,
+			"response": response,
+			"parsed_ml_action": ml_action,
+			"current_ml_action": ml_action,
+		})
+		self.episode_decision_log.append({
+			"timestep": ts,
+			"event": "planner_decision",
+			"parsed_ml_action": ml_action,
+			"prompt_level": self.prompt_level,
+		})
 		
 		print(f"Player {self.agent_index}: {ml_action}")
 		self.current_ml_action_steps = 0
@@ -689,7 +711,23 @@ class ProMediumLevelAgent(ProAgent):
 		if "wait" not in failure_explanation or self.layout == 'forced_coodination':
 			self.explainer.add_msg_to_dialog_history({"role": "user", "content": failure_feedback})
 			self.explainer.add_msg_to_dialog_history({"role": "assistant", "content": failure_explanation})
-		self.planner.add_msg_to_dialog_history({"role": "user", "content": failure_explanation}) 
+		self.planner.add_msg_to_dialog_history({"role": "user", "content": failure_explanation})
+
+		ts = getattr(state, "timestep", self.current_timestep)
+		self.episode_llm_log.append({
+			"timestep": ts,
+			"module": "explainer",
+			"prompt": failure_feedback,
+			"response": failure_explanation,
+			"failed_skill": self.current_ml_action,
+			"failure_reason": failure_explanation,
+		})
+		self.episode_decision_log.append({
+			"timestep": ts,
+			"event": "validation_failure",
+			"failed_skill": self.current_ml_action,
+			"failure_reason": failure_explanation,
+		})
 
 	##################
 	'''
