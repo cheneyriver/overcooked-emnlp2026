@@ -33,7 +33,8 @@ from overcooked_ai_py.mdp.actions import Action
 
 
 from utils import NEW_LAYOUTS, OLD_LAYOUTS, make_agent
-from episode_logging.episode_recorder import EpisodeRecorder
+from episode_logging.episode_recorder import EpisodeRecorder, write_experiment_manifest
+from episode_logging.manifest import episode_file_names
 from skill_graph.pipeline import update_experiment_skill_graph
 
 
@@ -92,6 +93,7 @@ def main(variant):
 
     start_time = time.time()
     results = []
+    episode_manifest_records = []
 
     for ep_idx in range(episode):  
 
@@ -200,18 +202,26 @@ def main(variant):
             )
             summary_path, trace_path = recorder.save_episode()
             if variant.get("skill_graph") and summary_path:
-                result, nodes_path, graph_path = update_experiment_skill_graph(
+                result, nodes_path, graph_path, extraction_record = update_experiment_skill_graph(
                     log_dir=log_dir,
                     summary_path=summary_path,
                     raw_trace_path=trace_path,
                 )
+                recorder.attach_skill_graph_extraction(extraction_record)
+                recorder.save_summary_after_skill_graph()
                 n_nodes = len(result.get("skill_nodes") or [])
                 n_segments = len(result.get("candidate_segments") or [])
                 print(
                     f"[SkillGraph] episode {ep_idx}: {n_segments} segments, "
                     f"{n_nodes} nodes -> {nodes_path}; merged -> {graph_path}"
                 )
-         
+            ep_files = episode_file_names(ep_idx)
+            episode_manifest_records.append({
+                "episode_id": ep_idx,
+                "total_reward": r_total,
+                "files": {k: os.path.join(log_dir, v) for k, v in ep_files.items()},
+            })
+
         print(f"Episode {ep_idx+1}/{episode}: {r_total}\n====\n\n")
         results.append(r_total)
 
@@ -241,6 +251,9 @@ def main(variant):
             json_file = f"{log_dir}/results_{episode}_{horizon}.json"
         with open(json_file, "w") as f:
             json.dump(result_dict, f, indent=4)
+
+        if log_dir and episode_manifest_records:
+            write_experiment_manifest(log_dir, variant, episode_manifest_records)
 
 
     

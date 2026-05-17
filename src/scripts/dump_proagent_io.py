@@ -53,6 +53,32 @@ def dump_dialog(player_key, dialog, label):
             print("... (truncated)")
 
 
+def dump_llm_io_jsonl(path):
+    if not path or not os.path.exists(path):
+        return
+    print_section("episode_*_llm_io.jsonl (Planner/Explainer 完整 messages I/O)")
+    with open(path, "r", encoding="utf-8") as f:
+        for i, line in enumerate(f):
+            if i >= 25:
+                print(f"... ({i}+ lines truncated)")
+                break
+            entry = json.loads(line)
+            print(
+                f"\n--- llm #{i+1} P{entry.get('player_id')} t={entry.get('timestep')} "
+                f"{entry.get('module')} ---"
+            )
+            print(f"role: {entry.get('component_role')}")
+            inp = entry.get("input") or {}
+            out = entry.get("output") or {}
+            msgs = inp.get("messages") or []
+            print(f"[input] {len(msgs)} messages")
+            if inp.get("state_prompt"):
+                print("[state_prompt]", str(inp.get("state_prompt"))[:600])
+            print("[output raw_text]", str(out.get("raw_text") or out.get("response") or "")[:900])
+            if out.get("parsed_ml_action"):
+                print("[parsed_ml_action]", out.get("parsed_ml_action"))
+
+
 def dump_timeline_from_trace(raw_path, max_rows=15):
     if not raw_path or not os.path.exists(raw_path):
         return
@@ -82,12 +108,15 @@ def main():
     args = parser.parse_args()
 
     summary = load_json(args.summary_path)
+    log_dir = os.path.dirname(args.summary_path)
+    eid = summary.get("episode_id", 0)
     raw_path = args.raw_trace
     if raw_path is None:
-        base = os.path.dirname(args.summary_path)
-        eid = summary.get("episode_id", 0)
-        cand = os.path.join(base, f"episode_{int(eid):03d}_raw_trace.jsonl")
+        cand = os.path.join(log_dir, f"episode_{int(eid):03d}_raw_trace.jsonl")
         raw_path = cand if os.path.exists(cand) else None
+    llm_io_path = os.path.join(log_dir, f"episode_{int(eid):03d}_llm_io.jsonl")
+    if not os.path.exists(llm_io_path):
+        llm_io_path = None
 
     md = summary.get("metadata") or {}
     oc = summary.get("outcome") or {}
@@ -113,6 +142,11 @@ def main():
         for e in fe:
             print(e)
 
+    dump_llm_io_jsonl(llm_io_path)
+    ext = summary.get("skill_graph_extraction")
+    if ext:
+        print_section("skill_graph_extraction (from summary)")
+        print(json.dumps(ext, indent=2)[:3000])
     dump_timeline_from_trace(raw_path)
 
     print_section("Planner 何时会被调用（代码逻辑提醒）")

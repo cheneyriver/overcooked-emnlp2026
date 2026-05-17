@@ -1,9 +1,9 @@
-"""Extract 1-3 reusable skill nodes per episode from compressed candidate segments."""
+"""Extract 1-3 case-based skill memory nodes per episode from candidate segments."""
 
 import json
 import os
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 
 from .extract_segments import (
     extract_candidate_segments,
@@ -11,9 +11,9 @@ from .extract_segments import (
     load_jsonl,
 )
 from .schemas import (
-    ALLOWED_NODE_TYPES,
+    CONTEXT_KEYS,
     FORBIDDEN_NODE_KEYS,
-    PRIMITIVE_SKILLS,
+    MIDDLE_LEVEL_SKILLS,
     STATS_DEFAULT,
     empty_stats,
     make_skill_node,
@@ -21,149 +21,355 @@ from .schemas import (
 
 MAX_NODES_PER_EPISODE = 3
 
-# Pattern -> node template (rule-based baseline)
-NODE_TEMPLATES = {
+SOUP_CYCLE_HINT = [
+    "pickup_onion",
+    "put_onion_in_pot",
+    "pickup_onion",
+    "put_onion_in_pot",
+    "pickup_onion",
+    "put_onion_in_pot",
+    "pickup_dish",
+    "fill_dish_with_soup",
+    "deliver_soup",
+]
+
+# Pattern -> case-based skill spec (node_id suffix; context/keywords/content/code_hint).
+SKILL_SPECS: Dict[str, Dict[str, Any]] = {
+  # --- Success / scoring-path memories ---
     "delivery_and_next_pot_start": {
-        "node_id": "score_sync_delivery_with_next_pot_start",
-        "node_type": "scoring",
-        "team_phase": "delivery_to_next_cycle_transition",
-        "pot_state": "ready_or_just_emptied",
-        "recent_pattern": "delivery_and_next_pot_start",
-        "principle": (
-            "When one agent is delivering soup, the other agent should prepare or start "
-            "the next pot cycle instead of waiting."
+        "node_id_suffix": "delivery_next_pot_pipeline",
+        "context": {
+            "team_phase": "delivery_to_next_cycle",
+            "pot_status": "ready_or_just_emptied",
+            "self_status": "holding_onion_or_empty",
+            "teammate_status": "holding_soup_or_delivering",
+            "progress_status": "reward_or_delivery_nearby",
+        },
+        "keywords": [
+            "delivery_to_next_cycle",
+            "teammate_delivering",
+            "holding_onion",
+            "next_pot",
+            "pickup_onion",
+            "put_onion_in_pot",
+            "pickup_dish",
+            "fill_dish_with_soup",
+            "deliver_soup",
+            "delivery_and_next_pot_start",
+        ],
+        "content": (
+            "When one agent is delivering soup, the other agent should advance the next pot "
+            "cycle instead of duplicating delivery or waiting."
         ),
-        "utility": 0.8,
+        "code_hint": [
+            "delivery_agent: pickup_dish -> fill_dish_with_soup -> deliver_soup",
+            "next_pot_agent: pickup_onion -> put_onion_in_pot",
+            "if self is holding onion: put_onion_in_pot",
+            "if self is holding nothing and teammate is delivering: pickup_onion -> put_onion_in_pot",
+        ],
+        "utility": 0.7,
         "confidence": 0.75,
-        "success": 1,
     },
     "dish_fill_then_delivery": {
-        "node_id": "score_split_dish_delivery_after_pot_cooking",
-        "node_type": "scoring",
-        "team_phase": "cooking_to_delivery_transition",
-        "pot_state": "ready",
-        "recent_pattern": "dish_fill_then_delivery",
-        "principle": (
-            "After the pot finishes cooking, the team should split dish pickup, soup fill, "
-            "and delivery without blocking the next ingredient pipeline."
+        "node_id_suffix": "dish_delivery_after_pot_cooking",
+        "context": {
+            "team_phase": "dish_delivery",
+            "pot_status": "ready",
+            "self_status": "holding_dish",
+            "teammate_status": "unknown_or_complementary",
+            "progress_status": "reward_or_delivery_nearby",
+        },
+        "keywords": [
+            "dish_delivery",
+            "pot_ready",
+            "pickup_dish",
+            "fill_dish_with_soup",
+            "deliver_soup",
+            "dish_fill_then_delivery",
+        ],
+        "content": (
+            "After the pot finishes cooking, split dish pickup, soup fill, and delivery "
+            "without blocking the next ingredient pipeline."
         ),
+        "code_hint": [
+            "pickup_dish",
+            "fill_dish_with_soup",
+            "deliver_soup",
+            "if teammate is advancing onions: put_onion_in_pot or pickup_onion",
+        ],
         "utility": 0.75,
         "confidence": 0.7,
-        "success": 1,
     },
     "delivery_event": {
-        "node_id": "score_coordinated_delivery_pipeline",
-        "node_type": "scoring",
-        "team_phase": "delivery_phase",
-        "pot_state": "any",
-        "recent_pattern": "delivery_event",
-        "principle": (
+        "node_id_suffix": "coordinated_delivery_pipeline",
+        "context": {
+            "team_phase": "dish_delivery",
+            "pot_status": "ready_or_cooking",
+            "self_status": "holding_dish",
+            "teammate_status": "unknown_or_complementary",
+            "progress_status": "reward_or_delivery_nearby",
+        },
+        "keywords": [
+            "dish_delivery",
+            "pickup_dish",
+            "fill_dish_with_soup",
+            "deliver_soup",
+            "delivery_event",
+        ],
+        "content": (
             "Coordinate complementary roles so soup delivery happens while the teammate "
             "maintains forward progress on the next cooking cycle."
         ),
+        "code_hint": [
+            "pickup_dish -> fill_dish_with_soup -> deliver_soup",
+            "delivery_agent: pickup_dish -> fill_dish_with_soup -> deliver_soup",
+        ],
         "utility": 0.65,
         "confidence": 0.65,
-        "success": 1,
     },
     "complementary_roles": {
-        "node_id": "score_complementary_role_split",
-        "node_type": "scoring",
-        "team_phase": "parallel_subtask_execution",
-        "pot_state": "any",
-        "recent_pattern": "complementary_roles",
-        "principle": (
+        "node_id_suffix": "complementary_role_split",
+        "context": {
+            "team_phase": "parallel_subtask_execution",
+            "pot_status": "unknown",
+            "self_status": "idle_or_unclear",
+            "teammate_status": "unknown_or_complementary",
+            "progress_status": "reward_or_delivery_nearby",
+        },
+        "keywords": [
+            "complementary_roles",
+            "role_split",
+            "pickup_onion",
+            "put_onion_in_pot",
+            "pickup_dish",
+            "deliver_soup",
+        ],
+        "content": (
             "Assign complementary sub-roles (onion/pot vs dish/delivery) instead of duplicating "
             "the same high-level task when the team is close to scoring."
         ),
+        "code_hint": [
+            "onion_agent: pickup_onion -> put_onion_in_pot",
+            "delivery_agent: pickup_dish -> fill_dish_with_soup -> deliver_soup",
+        ],
         "utility": 0.7,
         "confidence": 0.7,
-        "success": 1,
     },
-    "repeated_invalid_skill_selection": {
-        "node_id": "avoid_repeated_precondition_failure",
-        "node_type": "avoid_waste",
-        "team_phase": "role_switch_or_replanning",
-        "pot_state": "cooking_or_already_full",
-        "recent_pattern": "repeated_invalid_skill_selection",
-        "recent_failure_type": "precondition_failure",
-        "principle": (
-            "Do not repeatedly switch to a skill whose preconditions are not satisfied; "
-            "first resolve the held-object or pot-state mismatch before choosing the next task."
+    # --- Stagnation recovery memories ---
+    "frozen_same_ml_action": {
+        "node_id_suffix": "restart_soup_cycle_after_stuck",
+        "context": {
+            "team_phase": "post_delivery_restart",
+            "pot_status": "empty_or_reset",
+            "self_status": "idle_or_unclear",
+            "teammate_status": "idle_or_unclear",
+            "progress_status": "long_no_progress_after_delivery",
+        },
+        "keywords": [
+            "post_delivery_restart",
+            "long_no_progress",
+            "frozen_same_ml_action",
+            "pot_empty",
+            "restart_soup_cycle",
+            "pickup_onion",
+            "put_onion_in_pot",
+            "pickup_dish",
+            "fill_dish_with_soup",
+            "deliver_soup",
+        ],
+        "content": (
+            "After a soup has been delivered, if the team stops making progress, restart the soup "
+            "cycle instead of continuing to wait or replan without a clear role."
         ),
-        "utility": -0.7,
-        "confidence": 0.85,
-        "waste": 1,
+        "code_hint": list(SOUP_CYCLE_HINT),
+        "utility": 0.6,
+        "confidence": 0.7,
     },
-    "invalid_skill_selection": {
-        "node_id": "avoid_invalid_role_switch_while_holding_object",
-        "node_type": "avoid_waste",
-        "team_phase": "role_switch_or_replanning",
-        "pot_state": "any",
-        "recent_pattern": "invalid_skill_selection",
-        "recent_failure_type": "precondition_failure",
-        "principle": (
-            "Do not switch to a dish or pot skill while holding the wrong object; "
-            "place items or complete the current sub-goal before replanning."
+    "no_progress_window": {
+        "node_id_suffix": "restart_soup_cycle_after_stuck",
+        "context": {
+            "team_phase": "low_progress_or_stagnation",
+            "pot_status": "unknown",
+            "self_status": "idle_or_unclear",
+            "teammate_status": "idle_or_unclear",
+            "progress_status": "long_no_progress",
+        },
+        "keywords": [
+            "long_no_progress",
+            "no_progress_window",
+            "restart_soup_cycle",
+            "pickup_onion",
+            "put_onion_in_pot",
+            "pickup_dish",
+            "fill_dish_with_soup",
+            "deliver_soup",
+        ],
+        "content": (
+            "When the team shows little progress for many steps, restart the soup cycle with "
+            "clear onion and delivery roles instead of repeating the same stuck plan."
         ),
-        "utility": -0.6,
-        "confidence": 0.75,
-        "waste": 1,
+        "code_hint": list(SOUP_CYCLE_HINT),
+        "utility": 0.55,
+        "confidence": 0.65,
     },
     "long_wait_without_clear_role": {
-        "node_id": "avoid_uncoordinated_long_wait",
-        "node_type": "avoid_waste",
-        "team_phase": "low_progress_or_stagnation",
-        "pot_state": "any",
-        "recent_pattern": "long_wait_without_clear_role",
-        "principle": (
-            "Do not keep waiting without a clear team role; when progress stalls, switch to "
-            "a complementary task or move to a non-blocking position."
+        "node_id_suffix": "recover_from_long_wait_stall",
+        "context": {
+            "team_phase": "low_progress_or_stagnation",
+            "pot_status": "cooking",
+            "self_status": "idle_or_unclear",
+            "teammate_status": "unknown_or_complementary",
+            "progress_status": "long_no_progress",
+        },
+        "keywords": [
+            "long_wait_without_clear_role",
+            "long_no_progress",
+            "pot_cooking",
+            "pickup_dish",
+            "fill_dish_with_soup",
+            "deliver_soup",
+            "pickup_onion",
+            "put_onion_in_pot",
+        ],
+        "content": (
+            "When progress stalls during long waits, assign a complementary role: advance dish "
+            "delivery if the pot is ready or cooking, otherwise advance the onion pipeline."
         ),
-        "utility": -0.5,
+        "code_hint": [
+            "if pot is ready or cooking: pickup_dish -> fill_dish_with_soup -> deliver_soup",
+            "if pot needs onions: pickup_onion -> put_onion_in_pot",
+            "if holding wrong object: place_obj_on_counter",
+        ],
+        "utility": 0.55,
+        "confidence": 0.65,
+    },
+    # --- Failure recovery memories ---
+    "repeated_invalid_skill_selection": {
+        "node_id_suffix": "recover_from_wrong_object_replanning",
+        "context": {
+            "team_phase": "role_switch_or_replanning",
+            "pot_status": "cooking_or_full",
+            "self_status": "holding_wrong_object",
+            "teammate_status": "unknown_or_complementary",
+            "progress_status": "low_progress_with_repeated_precondition_failure",
+        },
+        "keywords": [
+            "role_switch",
+            "replanning",
+            "precondition_failure",
+            "repeated_precondition_failure",
+            "hand_not_empty",
+            "pot_full",
+            "pot_cooking",
+            "place_obj_on_counter",
+            "pickup_dish",
+            "fill_dish_with_soup",
+            "deliver_soup",
+            "pickup_onion",
+            "put_onion_in_pot",
+        ],
+        "content": (
+            "When replanning fails because the agent is holding the wrong object or the pot state "
+            "does not allow the intended skill, first recover to a feasible state and then continue "
+            "the soup cycle."
+        ),
+        "code_hint": [
+            "if holding wrong object: place_obj_on_counter",
+            "if pot is full or cooking: pickup_dish -> fill_dish_with_soup -> deliver_soup",
+            "if pot is empty and holding onion: put_onion_in_pot",
+            "if empty-handed and pot needs onions: pickup_onion -> put_onion_in_pot",
+        ],
+        "utility": 0.5,
         "confidence": 0.7,
-        "waste": 1,
     },
-    "frozen_same_ml_action": {
-        "node_id": "avoid_stuck_same_high_level_plan",
-        "node_type": "avoid_waste",
-        "team_phase": "low_progress_or_stagnation",
-        "pot_state": "any",
-        "recent_pattern": "frozen_same_ml_action",
-        "principle": (
-            "If the same high-level skill produces no state change for many steps, "
-            "replan to unblock movement or hand off to the teammate."
+    "invalid_skill_selection": {
+        "node_id_suffix": "recover_from_precondition_failure",
+        "context": {
+            "team_phase": "role_switch_or_replanning",
+            "pot_status": "unknown",
+            "self_status": "holding_wrong_object",
+            "teammate_status": "unknown_or_complementary",
+            "progress_status": "low_progress_with_repeated_precondition_failure",
+        },
+        "keywords": [
+            "precondition_failure",
+            "invalid_skill_selection",
+            "place_obj_on_counter",
+            "pickup_onion",
+            "put_onion_in_pot",
+            "pickup_dish",
+            "fill_dish_with_soup",
+            "deliver_soup",
+        ],
+        "content": (
+            "When a chosen skill fails its preconditions, recover by placing the wrong object, "
+            "then pick a feasible middle-level action aligned with the current pot state."
         ),
-        "utility": -0.55,
-        "confidence": 0.72,
-        "waste": 1,
+        "code_hint": [
+            "if holding wrong object: place_obj_on_counter",
+            "if pot needs onions: pickup_onion -> put_onion_in_pot",
+            "if pot is ready: pickup_dish -> fill_dish_with_soup -> deliver_soup",
+        ],
+        "utility": 0.5,
+        "confidence": 0.65,
     },
+    # --- Coordination recovery (duplicate roles -> split) ---
     "both_pickup_onion": {
-        "node_id": "avoid_duplicate_onion_collection",
-        "node_type": "avoid_waste",
-        "team_phase": "ingredient_collection",
-        "pot_state": "needs_onions_or_cooking",
-        "recent_pattern": "both_pickup_onion",
-        "principle": (
-            "Avoid both agents collecting onions when the pipeline needs dish pickup or delivery; "
-            "split roles across onion prep and dish/soup handling."
+        "node_id_suffix": "split_onion_and_delivery_roles",
+        "context": {
+            "team_phase": "onion_collection",
+            "pot_status": "needs_onions_or_empty",
+            "self_status": "holding_onion",
+            "teammate_status": "holding_onion",
+            "progress_status": "low_progress_with_repeated_precondition_failure",
+        },
+        "keywords": [
+            "both_pickup_onion",
+            "role_split",
+            "onion_collection",
+            "pickup_onion",
+            "put_onion_in_pot",
+            "pickup_dish",
+            "deliver_soup",
+        ],
+        "content": (
+            "When both agents collect onions, split roles: one continues the pot cycle while the "
+            "other prepares dish pickup and delivery for the next soup."
         ),
-        "utility": -0.55,
+        "code_hint": [
+            "onion_agent: pickup_onion -> put_onion_in_pot",
+            "delivery_agent: pickup_dish -> fill_dish_with_soup -> deliver_soup",
+            "if both holding onion: one agent place_obj_on_counter, other put_onion_in_pot",
+        ],
+        "utility": 0.55,
         "confidence": 0.68,
-        "waste": 1,
     },
     "both_wait": {
-        "node_id": "avoid_dual_idle_wait",
-        "node_type": "avoid_waste",
-        "team_phase": "low_progress_or_stagnation",
-        "pot_state": "any",
-        "recent_pattern": "both_wait",
-        "principle": (
-            "Do not let both agents wait without complementary work; one should advance "
-            "the cooking or delivery pipeline."
+        "node_id_suffix": "recover_from_dual_idle",
+        "context": {
+            "team_phase": "low_progress_or_stagnation",
+            "pot_status": "unknown",
+            "self_status": "idle_or_unclear",
+            "teammate_status": "idle_or_unclear",
+            "progress_status": "long_no_progress",
+        },
+        "keywords": [
+            "both_wait",
+            "long_no_progress",
+            "restart_soup_cycle",
+            "pickup_onion",
+            "put_onion_in_pot",
+        ],
+        "content": (
+            "When both agents idle without complementary work, restart forward progress on the "
+            "onion pipeline or dish delivery path."
         ),
-        "utility": -0.5,
+        "code_hint": [
+            "if pot needs onions: pickup_onion -> put_onion_in_pot",
+            "if pot is ready: pickup_dish -> fill_dish_with_soup -> deliver_soup",
+        ],
+        "utility": 0.5,
         "confidence": 0.65,
-        "waste": 1,
     },
 }
 
@@ -185,6 +391,12 @@ def build_episode_meta(summary: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def _layout_prefix(layout: Optional[str]) -> str:
+    if not layout:
+        return "unknown"
+    return layout.split("_")[0] if "_" in layout else layout
+
+
 def _segment_priority(seg: Dict[str, Any]) -> float:
     st = seg["segment_type"]
     sig = seg.get("signals") or {}
@@ -199,158 +411,292 @@ def _segment_priority(seg: Dict[str, Any]) -> float:
     return 10
 
 
-def _build_context(episode_meta: Dict[str, Any], template: Dict[str, Any]) -> Dict[str, Any]:
-    ctx = {
-        "layout": episode_meta.get("layout"),
-        "agent_pair": episode_meta.get("agent_pair"),
-        "team_phase": template.get("team_phase"),
-        "pot_state": template.get("pot_state"),
-        "recent_pattern": template.get("recent_pattern"),
-    }
-    if template.get("recent_failure_type"):
-        ctx["recent_failure_type"] = template["recent_failure_type"]
-    else:
-        ctx["recent_failure_type"] = None
-    return {k: v for k, v in ctx.items() if v is not None}
+def _normalize_ml_token(action: str) -> Optional[str]:
+    a = action.strip().lower()
+    if a.startswith("wait"):
+        return "wait"
+    for skill in sorted(MIDDLE_LEVEL_SKILLS, key=len, reverse=True):
+        if skill in a.replace("-", "_"):
+            return skill
+    return None
+
+
+def _code_hint_from_completed(actions: List[str]) -> List[str]:
+    """Build a simple action sequence hint from observed completed ML actions."""
+    ordered: List[str] = []
+    seen: Set[str] = set()
+    for raw in actions:
+        tok = _normalize_ml_token(str(raw))
+        if tok and tok not in seen:
+            ordered.append(tok)
+            seen.add(tok)
+    if not ordered:
+        return []
+    if len(ordered) == 1:
+        return [ordered[0]]
+    return [" -> ".join(ordered)]
+
+
+def _merge_code_hints(base: List[str], extra: List[str]) -> List[str]:
+    out: List[str] = []
+    for h in base + extra:
+        h = h.strip()
+        if h and h not in out:
+            out.append(h)
+    return out
+
+
+def _keywords_from_segment(
+    episode_meta: Dict[str, Any],
+    spec_keywords: List[str],
+    segment: Optional[Dict[str, Any]],
+) -> List[str]:
+    layout = episode_meta.get("layout") or "unknown"
+    agent_pair = episode_meta.get("agent_pair") or "unknown-unknown"
+    kws: List[str] = [layout, agent_pair]
+    for k in spec_keywords:
+        if k not in kws:
+            kws.append(k)
+    if segment:
+        sig = segment.get("signals") or {}
+        pattern = sig.get("pattern")
+        if pattern and pattern not in kws:
+            kws.append(pattern)
+        for act in sig.get("completed_ml_actions") or []:
+            tok = _normalize_ml_token(str(act))
+            if tok and tok not in kws:
+                kws.append(tok)
+        for act in sig.get("failed_skills") or []:
+            tok = _normalize_ml_token(str(act))
+            if tok and tok not in kws:
+                kws.append(tok)
+        for reason in sig.get("normalized_failure_reasons") or []:
+            if reason and reason not in kws:
+                kws.append(reason)
+    return kws
+
+
+def _build_node_from_spec(
+    episode_meta: Dict[str, Any],
+    spec: Dict[str, Any],
+    segment: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    layout = episode_meta.get("layout") or "unknown"
+    prefix = _layout_prefix(layout)
+    node_id = f"{prefix}_{spec['node_id_suffix']}"
+
+    context: Dict[str, Any] = {}
+    for key in CONTEXT_KEYS:
+        if key == "layout":
+            context["layout"] = layout
+        elif key == "agent_pair":
+            context["agent_pair"] = episode_meta.get("agent_pair")
+        else:
+            context[key] = spec["context"].get(key, "unknown")
+
+    keywords = _keywords_from_segment(episode_meta, spec["keywords"], segment)
+    code_hint = list(spec["code_hint"])
+
+    if segment:
+        sig = segment.get("signals") or {}
+        completed = sig.get("completed_ml_actions") or []
+        extra_hints = _code_hint_from_completed(completed)
+        if extra_hints and segment.get("segment_type") in (
+            "reward_segment",
+            "coordination_segment",
+        ):
+            code_hint = _merge_code_hints(code_hint, extra_hints)
+
+    stats = empty_stats(
+        support_count=1,
+        utility=float(spec.get("utility", 0.5)),
+        confidence=float(spec.get("confidence", 0.5)),
+    )
+    return make_skill_node(
+        node_id=node_id,
+        context=context,
+        keywords=keywords,
+        content=spec["content"],
+        code_hint=code_hint,
+        stats=stats,
+    )
 
 
 def generate_skill_nodes_from_segments(
     episode_meta: Dict[str, Any],
     compact_segments: List[Dict[str, Any]],
-    allowed_node_types: Optional[List[str]] = None,
 ) -> List[Dict[str, Any]]:
-    """Rule-based mapping from segment patterns to skill node templates."""
-    allowed = set(allowed_node_types or ["scoring", "avoid_waste"])
+    """Map candidate segment patterns to case-based skill memory nodes."""
     candidates: List[Dict[str, Any]] = []
+    seen_suffixes: Set[str] = set()
 
     for seg in sorted(compact_segments, key=_segment_priority, reverse=True):
         pattern = (seg.get("signals") or {}).get("pattern")
-        if not pattern or pattern not in NODE_TEMPLATES:
+        if not pattern or pattern not in SKILL_SPECS:
             continue
-        tpl = NODE_TEMPLATES[pattern]
-        if tpl["node_type"] not in allowed:
+        spec = SKILL_SPECS[pattern]
+        suffix = spec["node_id_suffix"]
+        if suffix in seen_suffixes:
             continue
+        seen_suffixes.add(suffix)
+        candidates.append(_build_node_from_spec(episode_meta, spec, segment=seg))
 
-        stats = empty_stats(
-            support_count=1,
-            success_count=tpl.get("success", 0),
-            waste_count=tpl.get("waste", 0),
-            utility=tpl.get("utility", 0.0),
-            confidence=tpl.get("confidence", 0.5),
-        )
-        node = make_skill_node(
-            node_id=tpl["node_id"],
-            node_type=tpl["node_type"],
-            context=_build_context(episode_meta, tpl),
-            principle=tpl["principle"],
-            stats=stats,
-        )
-        candidates.append(node)
-
-    # Fallback nodes if nothing matched
     total_reward = episode_meta.get("total_reward") or 0
-    has_scoring = any(n["node_type"] == "scoring" for n in candidates)
-    has_avoid = any(n["node_type"] == "avoid_waste" for n in candidates)
+    has_success = any(
+        s.get("segment_type") in ("reward_segment", "coordination_segment")
+        and (s.get("signals") or {}).get("reward_delta", 0) > 0
+        for s in compact_segments
+    )
 
-    if total_reward and int(total_reward) > 0 and not has_scoring:
-        tpl = NODE_TEMPLATES["delivery_event"]
-        candidates.append(
-            make_skill_node(
-                node_id=tpl["node_id"],
-                node_type="scoring",
-                context=_build_context(episode_meta, tpl),
-                principle=tpl["principle"],
-                stats=empty_stats(success_count=1, utility=0.6, confidence=0.6),
-            )
-        )
+    if (total_reward and int(total_reward) > 0) and not has_success:
+        spec = SKILL_SPECS["delivery_event"]
+        if spec["node_id_suffix"] not in seen_suffixes:
+            candidates.append(_build_node_from_spec(episode_meta, spec))
+            seen_suffixes.add(spec["node_id_suffix"])
 
     failures = [s for s in compact_segments if s["segment_type"] == "failure_segment"]
     stagnation = [s for s in compact_segments if s["segment_type"] == "stagnation_segment"]
-    if (failures or stagnation) and not has_avoid:
-        tpl = NODE_TEMPLATES["repeated_invalid_skill_selection"] if failures else NODE_TEMPLATES["long_wait_without_clear_role"]
-        candidates.append(
-            make_skill_node(
-                node_id=tpl["node_id"],
-                node_type="avoid_waste",
-                context=_build_context(episode_meta, tpl),
-                principle=tpl["principle"],
-                stats=empty_stats(waste_count=1, utility=tpl["utility"], confidence=tpl["confidence"]),
-            )
-        )
+
+    if failures and "recover_from_wrong_object_replanning" not in seen_suffixes:
+        spec = SKILL_SPECS["repeated_invalid_skill_selection"]
+        candidates.append(_build_node_from_spec(episode_meta, spec, segment=failures[0]))
+        seen_suffixes.add(spec["node_id_suffix"])
+
+    if stagnation and "restart_soup_cycle_after_stuck" not in seen_suffixes:
+        seg = stagnation[0]
+        pattern = (seg.get("signals") or {}).get("pattern") or "no_progress_window"
+        spec = SKILL_SPECS.get(pattern) or SKILL_SPECS["no_progress_window"]
+        candidates.append(_build_node_from_spec(episode_meta, spec, segment=seg))
+        seen_suffixes.add(spec["node_id_suffix"])
 
     return candidates[: MAX_NODES_PER_EPISODE * 2]
 
 
-def _is_primitive_node(node: Dict[str, Any]) -> bool:
-    nid = (node.get("node_id") or "").lower()
-    princ = (node.get("principle") or "").lower()
-    for p in PRIMITIVE_SKILLS:
-        if p in nid or p.replace("_", " ") in princ:
-            if princ.count(p) > 0 and len(princ.split()) < 12:
-                return True
-    if re.match(r"^(pickup|put|fill|deliver|place|wait)", nid):
+def _code_hint_has_middle_level(code_hint: List[str]) -> bool:
+    blob = " ".join(code_hint).lower().replace("-", "_")
+    if any(skill in blob for skill in MIDDLE_LEVEL_SKILLS):
+        return True
+    if re.search(r"\b(if|agent:)\b", blob):
         return True
     return False
 
 
 def validate_and_normalize_nodes(nodes: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    out = []
+    out: List[Dict[str, Any]] = []
     for node in nodes:
         n = {k: v for k, v in node.items() if k not in FORBIDDEN_NODE_KEYS}
-        if n.get("node_type") not in ALLOWED_NODE_TYPES:
+        if not n.get("node_id"):
             continue
-        if not n.get("node_id") or not n.get("principle"):
+        content = (n.get("content") or "").strip()
+        if not content:
             continue
-        if _is_primitive_node(n):
+        code_hint = [str(h).strip() for h in (n.get("code_hint") or []) if str(h).strip()]
+        if not code_hint or not _code_hint_has_middle_level(code_hint):
             continue
-        stats = n.get("stats") or {}
-        for key in ("support_count", "success_count", "waste_count", "utility", "confidence"):
-            stats.setdefault(key, STATS_DEFAULT.get(key, 0))
-        n["stats"] = stats
-        n["context"] = n.get("context") or {}
-        out.append(n)
+        keywords = [str(k).strip() for k in (n.get("keywords") or []) if str(k).strip()]
+        if not keywords:
+            continue
+        ctx = n.get("context") or {}
+        if not ctx.get("layout") or not ctx.get("agent_pair"):
+            continue
+        stats = {k: (n.get("stats") or {}).get(k, STATS_DEFAULT[k]) for k in STATS_DEFAULT}
+        stats["support_count"] = max(1, int(stats.get("support_count", 1)))
+        stats["utility"] = float(stats["utility"])
+        stats["confidence"] = float(min(1.0, max(0.0, stats["confidence"])))
+        out.append(
+            make_skill_node(
+                node_id=n["node_id"],
+                context=ctx,
+                keywords=keywords,
+                content=content,
+                code_hint=code_hint,
+                stats=stats,
+            )
+        )
     return out
 
 
+def _normalize_text(s: str) -> str:
+    return re.sub(r"\s+", " ", (s or "").strip().lower())
+
+
+def _keyword_overlap(a: List[str], b: List[str]) -> float:
+    sa, sb = set(a), set(b)
+    if not sa or not sb:
+        return 0.0
+    return len(sa & sb) / len(sa | sb)
+
+
+def _code_hint_overlap(a: List[str], b: List[str]) -> float:
+    sa = {_normalize_text(x) for x in a}
+    sb = {_normalize_text(x) for x in b}
+    if not sa or not sb:
+        return 0.0
+    return len(sa & sb) / len(sa | sb)
+
+
 def _node_similarity(a: Dict[str, Any], b: Dict[str, Any]) -> bool:
-    if a.get("node_type") != b.get("node_type"):
-        return False
-    ca, cb = a.get("context") or {}, b.get("context") or {}
-    keys = ("layout", "agent_pair", "team_phase", "recent_pattern")
-    matches = sum(1 for k in keys if ca.get(k) == cb.get(k) and ca.get(k) is not None)
-    if matches >= 3:
-        return True
     if a.get("node_id") == b.get("node_id"):
         return True
-    pa = (a.get("principle") or "").strip().lower()
-    pb = (b.get("principle") or "").strip().lower()
-    if pa and pa == pb:
+
+    ca, cb = a.get("context") or {}, b.get("context") or {}
+    ctx_keys = ("layout", "agent_pair", "team_phase", "progress_status")
+    ctx_matches = sum(1 for k in ctx_keys if ca.get(k) == cb.get(k) and ca.get(k) is not None)
+    if ctx_matches >= 3:
+        if _normalize_text(a.get("content", "")) == _normalize_text(b.get("content", "")):
+            return True
+        if _keyword_overlap(a.get("keywords") or [], b.get("keywords") or []) >= 0.55:
+            return True
+        if _code_hint_overlap(a.get("code_hint") or [], b.get("code_hint") or []) >= 0.4:
+            return True
+
+    if _normalize_text(a.get("content", "")) == _normalize_text(b.get("content", "")):
+        if ctx_matches >= 2:
+            return True
+
+    kw_overlap = _keyword_overlap(a.get("keywords") or [], b.get("keywords") or [])
+    hint_overlap = _code_hint_overlap(a.get("code_hint") or [], b.get("code_hint") or [])
+    if ctx_matches >= 2 and kw_overlap >= 0.5 and hint_overlap >= 0.35:
         return True
+
     return False
 
 
-def _merge_stats(target: Dict[str, Any], source: Dict[str, Any], node_type: str) -> None:
+def _merge_stats(target: Dict[str, Any], source: Dict[str, Any]) -> None:
     ts = target.setdefault("stats", empty_stats())
     ss = source.get("stats") or {}
-    ts["support_count"] = int(ts.get("support_count", 0)) + int(ss.get("support_count", 1))
-    ts["success_count"] = int(ts.get("success_count", 0)) + int(ss.get("success_count", 0))
-    ts["waste_count"] = int(ts.get("waste_count", 0)) + int(ss.get("waste_count", 0))
-    if node_type == "scoring":
-        ts["success_count"] = max(ts["success_count"], 1)
-        ts["utility"] = min(1.0, float(ts.get("utility", 0)) + 0.05)
-    else:
-        ts["waste_count"] = max(ts["waste_count"], 1)
-        ts["utility"] = max(-1.0, float(ts.get("utility", 0)) - 0.05)
-    ts["confidence"] = min(1.0, float(ts.get("confidence", 0.5)) + 0.05)
+    old_n = int(ts.get("support_count", 1))
+    add_n = int(ss.get("support_count", 1))
+    new_n = old_n + add_n
+    ts["support_count"] = new_n
+    ts["utility"] = (float(ts.get("utility", 0.5)) * old_n + float(ss.get("utility", 0.5)) * add_n) / new_n
+    ts["confidence"] = min(1.0, max(float(ts.get("confidence", 0.5)), float(ss.get("confidence", 0.5))) + 0.03 * add_n)
+
+
+def _merge_keywords(target: Dict[str, Any], source: Dict[str, Any]) -> None:
+    merged: List[str] = []
+    for k in (target.get("keywords") or []) + (source.get("keywords") or []):
+        if k not in merged:
+            merged.append(k)
+    target["keywords"] = merged
+
+
+def _merge_code_hints_field(target: Dict[str, Any], source: Dict[str, Any]) -> None:
+    target["code_hint"] = _merge_code_hints(
+        target.get("code_hint") or [],
+        source.get("code_hint") or [],
+    )
 
 
 def deduplicate_nodes(nodes: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     merged: List[Dict[str, Any]] = []
     for node in nodes:
         found = False
-        for i, existing in enumerate(merged):
+        for existing in merged:
             if _node_similarity(existing, node):
-                _merge_stats(existing, node, node["node_type"])
+                _merge_stats(existing, node)
+                _merge_keywords(existing, node)
+                _merge_code_hints_field(existing, node)
                 found = True
                 break
         if not found:
@@ -377,7 +723,7 @@ def extract_skill_nodes_from_episode(
     output_path: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
-    Load episode logs, extract candidate segments, emit 1-3 skill nodes.
+    Load episode logs, extract candidate segments, emit 1-3 case-based skill nodes.
 
     Works with episode_summary.json alone; raw_trace.jsonl enriches reward/stagnation detection.
     """

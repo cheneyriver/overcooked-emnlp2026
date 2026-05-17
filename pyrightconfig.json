@@ -1,0 +1,19 @@
+{
+  "venvPath": "/hpc2hdd/home/jchen873/.conda/envs",
+  "venv": "proagent",
+  "pythonVersion": "3.7",
+  "typeCheckingMode": "off",
+  "extraPaths": [
+    "src",
+    "lib/overcooked_ai"
+  ],
+  "executionEnvironments": [
+    {
+      "root": "src",
+      "extraPaths": [
+        ".",
+        "../lib/overcooked_ai"
+      ]
+    }
+  ]
+}

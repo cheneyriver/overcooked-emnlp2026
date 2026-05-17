@@ -136,6 +136,8 @@ class ProMediumLevelAgent(ProAgent):
 		# Per-episode logs for Skill Graph evidence export (see episode_logging/episode_recorder.py)
 		self.episode_llm_log = []
 		self.episode_decision_log = []
+		self.episode_controller_log = []
+		self.episode_belief_log = []
 
 		self.layout_prompt = self.generate_layout_prompt()
 
@@ -203,6 +205,58 @@ class ProMediumLevelAgent(ProAgent):
 		self.teammate_intentions_dict = {}
 		self.episode_llm_log = []
 		self.episode_decision_log = []
+		self.episode_controller_log = []
+		self.episode_belief_log = []
+
+	def belief_revision_active(self):
+		return self.prompt_level == "l3-aip" and bool(self.belief_revision)
+
+	def _append_belief_log(self, timestep, event, extra=None):
+		"""Record belief / intention-tracking state (active only under l3-aip + -br true)."""
+		entry = {
+			"timestep": timestep,
+			"event": event,
+			"belief_revision_active": self.belief_revision_active(),
+			"prompt_level": self.prompt_level,
+			"belief_revision_flag": bool(self.belief_revision),
+			"teammate_real_behavior": dict(self.teammate_ml_actions_dict),
+			"teammate_inferred_intention": dict(self.teammate_intentions_dict),
+		}
+		if extra:
+			entry.update(extra)
+		self.episode_belief_log.append(entry)
+
+	def _append_llm_log(
+		self,
+		module_name,
+		component_role,
+		timestep,
+		input_payload,
+		output_payload,
+		extra=None,
+	):
+		entry = {
+			"timestep": timestep,
+			"module": module_name,
+			"component_role": component_role,
+			"model": self.model,
+			"prompt_level": self.prompt_level,
+			"retrieval_method": self.retrival_method,
+			"retrieval_k": self.K,
+			"input": input_payload,
+			"output": output_payload,
+		}
+		if extra:
+			entry.update(extra)
+		self.episode_llm_log.append(entry)
+
+	def _motion_goal_to_str(self, goal):
+		if goal is None:
+			return None
+		try:
+			return str(goal)
+		except Exception:
+			return repr(goal)
 
 	def set_agent_index(self, agent_index):
 		self.agent_index = agent_index
@@ -354,7 +408,20 @@ class ProMediumLevelAgent(ProAgent):
 		# and we here check this information and store it into proagent
 		self.current_timestep = state.timestep
 		if state.ml_actions[1-self.agent_index] != None:
-			self.teammate_ml_actions_dict[str(self.current_timestep-1)] = state.ml_actions[1-self.agent_index]
+			observed = state.ml_actions[1-self.agent_index]
+			ts_key = str(self.current_timestep - 1)
+			self.teammate_ml_actions_dict[ts_key] = observed
+			inferred = self.teammate_intentions_dict.get(ts_key)
+			if inferred is not None and str(inferred) != str(observed):
+				self._append_belief_log(
+					self.current_timestep,
+					"belief_mismatch_observed",
+					extra={
+						"observation_timestep": ts_key,
+						"observed_behavior": observed,
+						"inferred_intention": inferred,
+					},
+				)
 
 		# if current ml action does not exist, generate a new one
 		if self.current_ml_action is None:
@@ -370,7 +437,12 @@ class ProMediumLevelAgent(ProAgent):
 
 		count = 0
 		while not self.validate_current_ml_action(state):
-
+			self.episode_decision_log.append({
+				"timestep": self.current_timestep,
+				"event": "validation_failed",
+				"failed_skill": self.current_ml_action,
+				"retry_count": count,
+			})
 			self.trace = False
 			self.generate_failure_feedback(state)
 			self.current_ml_action = self.generate_ml_action(state)
@@ -379,9 +451,16 @@ class ProMediumLevelAgent(ProAgent):
 			if count > 3:
 				self.current_ml_action = "wait(1)"
 				self.time_to_wait = 1
+				self.episode_decision_log.append({
+					"timestep": self.current_timestep,
+					"event": "validation_gave_up",
+					"fallback_ml_action": "wait(1)",
+					"retry_count": count,
+				})
 
 		
 		self.trace = True 
+		current_motion_goal = None
 		if "wait" in self.current_ml_action:
 			self.current_ml_action_steps += 1
 			self.time_to_wait -= 1
@@ -448,6 +527,16 @@ class ProMediumLevelAgent(ProAgent):
 			self.time_to_wait = 1
 			chosen_action = Action.STAY
 		self.current_ml_action_steps += 1
+
+		self.episode_controller_log.append({
+			"timestep": self.current_timestep,
+			"component": "controller",
+			"current_ml_action": self.current_ml_action,
+			"ml_action_steps": self.current_ml_action_steps,
+			"motion_goal": self._motion_goal_to_str(current_motion_goal),
+			"low_level_action": Action.to_char(chosen_action),
+			"auto_unstuck": bool(self.auto_unstuck),
+		})
 
 		# print(f'ml_action = {self.current_ml_action}') 
 		# print(f'P{self.agent_index} : {Action.to_char(chosen_action)}')
@@ -552,11 +641,22 @@ class ProMediumLevelAgent(ProAgent):
 		Effectively, will return a list of all possible locations Y in which the selected
 		medium level action X can be performed.
 		"""
-		if self.prompt_level == "l3-aip" and self.belief_revision:
+		ts = getattr(state, "timestep", self.current_timestep)
+		if self.belief_revision_active():
 			belief_prompt = self.generate_belief_prompt()
 		else:
 			belief_prompt = ''
-		state_prompt = belief_prompt + self.generate_state_prompt(state)
+		state_only_prompt = self.generate_state_prompt(state)
+		state_prompt = belief_prompt + state_only_prompt
+		self._append_belief_log(
+			ts,
+			"planner_observation",
+			extra={
+				"belief_prompt": belief_prompt,
+				"state_prompt": state_only_prompt,
+				"combined_observation_prompt": state_prompt,
+			},
+		)
 
 		print(f"\n\n### Observation module to GPT\n")   
 		print(f"{state_prompt}")
@@ -588,6 +688,15 @@ class ProMediumLevelAgent(ProAgent):
 		if self.prompt_level == "l3-aip":
 			generated_intention = self.parse_ml_action(response, 1-self.agent_index)
 			self.teammate_intentions_dict[str(self.current_timestep)] = generated_intention
+			self._append_belief_log(
+				ts,
+				"intention_inferred",
+				extra={
+					"inferred_intention": generated_intention,
+					"target_player": 1 - self.agent_index,
+					"planner_raw_response": response,
+				},
+			)
 			print(f"Intention for Player {1 - self.agent_index}: {generated_intention}")  
 			# if str(self.current_timestep) in self.teammate_intentions_dict:   
 			# 	self.teammate_intentions_dict[str(self.current_timestep)].append(generated_intention)
@@ -596,19 +705,36 @@ class ProMediumLevelAgent(ProAgent):
 			# 	self.teammate_intentions_dict[str(self.current_timestep)].append(generated_intention) 
 
 		ml_action = self.parse_ml_action(response, self.agent_index)
+		teammate_intention = None
+		if self.prompt_level == "l3-aip":
+			teammate_intention = self.teammate_intentions_dict.get(str(self.current_timestep))
 
 		if "wait" not in ml_action:
 			self.planner.add_msg_to_dialog_history({"role": "assistant", "content": ml_action})
 
-		ts = getattr(state, "timestep", self.current_timestep)
-		self.episode_llm_log.append({
-			"timestep": ts,
-			"module": "planner",
-			"prompt": state_prompt,
-			"response": response,
-			"parsed_ml_action": ml_action,
-			"current_ml_action": ml_action,
-		})
+		messages_sent = getattr(self.planner, "last_query_messages", None) or []
+		self._append_llm_log(
+			module_name="planner",
+			component_role="Select next middle-level action (MLA) from kitchen observation",
+			timestep=ts,
+			input_payload={
+				"belief_prompt": belief_prompt,
+				"state_prompt": state_prompt,
+				"messages": messages_sent,
+				# backward-compatible aliases
+				"prompt": state_prompt,
+			},
+			output_payload={
+				"raw_text": response,
+				"parsed_ml_action": ml_action,
+				"teammate_intention": teammate_intention,
+				"response": response,
+			},
+			extra={
+				"parsed_ml_action": ml_action,
+				"current_ml_action": ml_action,
+			},
+		)
 		self.episode_decision_log.append({
 			"timestep": ts,
 			"event": "planner_decision",
@@ -715,7 +841,13 @@ class ProMediumLevelAgent(ProAgent):
 
 	def generate_success_feedback(self, state):
 		success_feedback = f"### Controller Validation\nPlayer {self.agent_index} succeeded at {self.current_ml_action}. \n"
-		print(success_feedback)  
+		print(success_feedback)
+		ts = getattr(state, "timestep", self.current_timestep)
+		self.episode_decision_log.append({
+			"timestep": ts,
+			"event": "skill_completed",
+			"completed_skill": self.current_ml_action,
+		})
 		if 'wait' not in success_feedback:
 			self.planner.add_msg_to_dialog_history({"role": "user", "content": f'Player {self.agent_index} succeeded at {self.current_ml_action}.'})
 		
@@ -737,17 +869,29 @@ class ProMediumLevelAgent(ProAgent):
 		self.planner.add_msg_to_dialog_history({"role": "user", "content": failure_explanation})
 
 		ts = getattr(state, "timestep", self.current_timestep)
-		self.episode_llm_log.append({
-			"timestep": ts,
-			"module": "explainer",
-			"prompt": failure_feedback,
-			"response": failure_explanation,
-			"failed_skill": self.current_ml_action,
-			"failure_reason": failure_explanation,
-		})
+		messages_sent = getattr(self.explainer, "last_query_messages", None) or []
+		self._append_llm_log(
+			module_name="explainer",
+			component_role="Explain why the current MLA failed validation; feed explanation to Planner",
+			timestep=ts,
+			input_payload={
+				"failure_feedback": failure_feedback,
+				"messages": messages_sent,
+				"prompt": failure_feedback,
+			},
+			output_payload={
+				"raw_text": failure_explanation,
+				"failure_explanation": failure_explanation,
+				"response": failure_explanation,
+			},
+			extra={
+				"failed_skill": self.current_ml_action,
+				"failure_reason": failure_explanation,
+			},
+		)
 		self.episode_decision_log.append({
 			"timestep": ts,
-			"event": "validation_failure",
+			"event": "explainer_after_validation_failure",
 			"failed_skill": self.current_ml_action,
 			"failure_reason": failure_explanation,
 		})

@@ -52,6 +52,9 @@ class Module(object):
         self.dialog_history_list = []
         self.current_user_message = None
         self.cache_list = None
+        # Last API call snapshot (for episode evidence export)
+        self.last_query_messages = None
+        self.last_raw_response = None
 
     def add_msgs_to_instruction_head(self, messages: Union[list, dict]):
         if isinstance(messages, list):
@@ -91,7 +94,8 @@ class Module(object):
         messages = self.query_messages
         if trace == False: 
             messages[len(messages) - 1]['content'] += " Based on the failure explanation and scene description, analyze and plan again." 
-        self.K = rec 
+        self.K = rec
+        self.last_query_messages = [dict(m) for m in messages]
         response = "" 
         get_response = False
         retry_count = 0
@@ -99,7 +103,8 @@ class Module(object):
         while not get_response:  
             if retry_count > 3:
                 rprint("[red][ERROR][/red]: Query GPT failed for over 3 times!")
-                return {}
+                self.last_raw_response = ""
+                return ""
             try:  
                 if self.model in ['text-davinci-003']:
                     prompt = convert_messages_to_prompt(messages) 
@@ -129,7 +134,9 @@ class Module(object):
                 retry_count += 1
                 rprint("[red][OPENAI ERROR][/red]:", e)
                 self._sleep_after_error(e)
-        return self.parse_response(response)
+        parsed = self.parse_response(response)
+        self.last_raw_response = parsed if isinstance(parsed, str) else str(parsed)
+        return parsed
 
     def _sleep_after_success(self):
         if self.api_sleep > 0:
@@ -167,4 +174,6 @@ class Module(object):
         
     def reset(self):
         self.dialog_history_list = []
+        self.last_query_messages = None
+        self.last_raw_response = None
 

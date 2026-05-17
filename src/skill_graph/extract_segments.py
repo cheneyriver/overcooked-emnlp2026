@@ -4,7 +4,9 @@ import json
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
-from .schemas import PRIMITIVE_SKILLS, make_candidate_segment
+from .schemas import MIDDLE_LEVEL_SKILLS, make_candidate_segment
+
+PRIMITIVE_SKILLS = MIDDLE_LEVEL_SKILLS  # legacy alias for segment helpers
 
 REWARD_WINDOW_BEFORE = 20
 REWARD_WINDOW_AFTER = 5

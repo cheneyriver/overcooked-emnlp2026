@@ -1,18 +1,23 @@
-"""Minimal schemas for skill node extraction (dict-based, JSON-serializable)."""
+"""Schemas for case-based skill memory nodes (JSON-serializable dicts)."""
 
 from typing import Any, Dict, List, Optional
 
-ALLOWED_NODE_TYPES = frozenset({"scoring", "avoid_waste"})
+# Fields that must not appear on skill_nodes (evidence stays in candidate_segments).
 FORBIDDEN_NODE_KEYS = frozenset({
+    "node_type",
+    "source_type",
+    "trigger_state",
     "role_signal",
     "communication_signal",
     "action_bias",
+    "evidence",
+    "principle",
     "prefer",
     "avoid",
-    "evidence",
 })
 
-PRIMITIVE_SKILLS = frozenset({
+# ProAgent middle-level skills allowed in code_hint.
+MIDDLE_LEVEL_SKILLS = frozenset({
     "pickup_onion",
     "pickup_tomato",
     "pickup_dish",
@@ -21,31 +26,33 @@ PRIMITIVE_SKILLS = frozenset({
     "fill_dish_with_soup",
     "deliver_soup",
     "place_obj_on_counter",
-    "place_onion_on_counter",
     "wait",
-    "wait(1)",
 })
 
 STATS_DEFAULT = {
     "support_count": 1,
-    "success_count": 0,
-    "waste_count": 0,
-    "utility": 0.0,
+    "utility": 0.5,
     "confidence": 0.5,
 }
+
+CONTEXT_KEYS = (
+    "layout",
+    "agent_pair",
+    "team_phase",
+    "pot_status",
+    "self_status",
+    "teammate_status",
+    "progress_status",
+)
 
 
 def empty_stats(
     support_count: int = 1,
-    success_count: int = 0,
-    waste_count: int = 0,
-    utility: float = 0.0,
+    utility: float = 0.5,
     confidence: float = 0.5,
 ) -> Dict[str, Any]:
     return {
         "support_count": support_count,
-        "success_count": success_count,
-        "waste_count": waste_count,
         "utility": utility,
         "confidence": confidence,
     }
@@ -69,15 +76,17 @@ def make_candidate_segment(
 
 def make_skill_node(
     node_id: str,
-    node_type: str,
     context: Dict[str, Any],
-    principle: str,
+    keywords: List[str],
+    content: str,
+    code_hint: List[str],
     stats: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     return {
         "node_id": node_id,
-        "node_type": node_type,
         "context": context,
-        "principle": principle,
+        "keywords": list(keywords),
+        "content": content,
+        "code_hint": list(code_hint),
         "stats": stats or empty_stats(),
     }

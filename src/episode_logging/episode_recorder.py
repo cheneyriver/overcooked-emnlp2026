@@ -1,18 +1,25 @@
 """
-Episode evidence collector for Skill Graph extraction (skill nodes / edges).
+Episode evidence collector for Skill Graph extraction and ProAgent audit.
 
-Writes per-episode:
-  - episode_{id:03d}_raw_trace.jsonl  (one JSON object per timestep)
-  - episode_{id:03d}_summary.json     (metadata, ProAgent logs, skill_timeline, ...)
+Writes per-episode (see episode_logging/manifest.py):
+  - episode_{id:03d}_summary.json           — metadata, outcome, aggregated ProAgent logs
+  - episode_{id:03d}_raw_trace.jsonl        — per-timestep env state + joint low-level actions
+  - episode_{id:03d}_llm_io.jsonl           — every Planner/Explainer call (full messages I/O)
+  - episode_{id:03d}_component_trace.jsonl  — per-timestep Controller trace per ProAgent
+  - episode_{id:03d}_skill_extraction.json  — Skill Graph extraction input/output (if run)
+  - skill_nodes_episode_{id:03d}.json       — extracted case-based skill nodes
 """
 
 import json
 import os
 from enum import Enum
+from typing import Any, Dict, List
 
 import numpy as np
 
 from overcooked_ai_py.mdp.actions import Action
+
+from .manifest import build_logging_index, build_experiment_manifest, episode_file_names
 
 
 def safe_jsonable(obj):
@@ -111,6 +118,8 @@ def serialize_agent_log(agent, player_id):
         "explainer_dialog_history": [],
         "episode_llm_log": [],
         "episode_decision_log": [],
+        "episode_controller_log": [],
+        "episode_belief_log": [],
         "current_ml_action": None,
     }
     if agent is None or not base["is_proagent"]:
@@ -161,11 +170,42 @@ def serialize_agent_log(agent, player_id):
         pass
 
     try:
+        base["episode_controller_log"] = safe_jsonable(
+            getattr(agent, "episode_controller_log", None) or []
+        )
+    except Exception:
+        pass
+
+    try:
+        base["episode_belief_log"] = safe_jsonable(
+            getattr(agent, "episode_belief_log", None) or []
+        )
+    except Exception:
+        pass
+
+    try:
         base["current_ml_action"] = getattr(agent, "current_ml_action", None)
     except Exception:
         pass
 
     return base
+
+
+def _build_belief_summary(proagent_logs, variant=None):
+    """Episode-level belief config + whether belief actually ran."""
+    v = variant or {}
+    prompt_level = v.get("prompt_level")
+    br_flag = v.get("belief_revision")
+    active = prompt_level == "l3-aip" and bool(br_flag)
+    return {
+        "prompt_level": prompt_level,
+        "belief_revision_flag": br_flag,
+        "belief_revision_active": active,
+        "note": (
+            "belief_prompt is only built when prompt_level=l3-aip and belief_revision=true; "
+            "l2-ap runs ignore -br even if set true"
+        ),
+    }
 
 
 def _build_belief_corrections(proagent_logs):
@@ -290,12 +330,19 @@ class EpisodeRecorder:
                 "player_1": serialize_agent_log(None, 1),
             },
             "skill_timeline": [],
+            "belief_summary": {},
             "belief_corrections": [],
             "failure_events": [],
             "communication_trace": [],
             "skill_proposals": [],
             "edge_proposals": [],
+            "skill_graph_extraction": None,
+            "logging_index": build_logging_index(episode_id),
         }
+
+    def attach_skill_graph_extraction(self, extraction_record: Dict[str, Any]):
+        """Attach Skill Node Extraction I/O after pipeline runs."""
+        self.summary["skill_graph_extraction"] = safe_jsonable(extraction_record)
 
     def record_step(
         self,
@@ -373,27 +420,165 @@ class EpisodeRecorder:
         )
         self.summary["proagent_logs"] = safe_jsonable(proagent_logs)
         self.summary["skill_timeline"] = _build_skill_timeline(self.raw_steps)
+        variant = (self.summary.get("metadata") or {}).get("variant") or {}
+        self.summary["belief_summary"] = _build_belief_summary(proagent_logs, variant)
         self.summary["belief_corrections"] = _build_belief_corrections(proagent_logs)
         self.summary["failure_events"] = _build_failure_events(proagent_logs)
+
+    def _write_jsonl(self, path: str, rows: List[Dict[str, Any]]):
+        with open(path, "w", encoding="utf-8") as f:
+            for row in rows:
+                f.write(json.dumps(safe_jsonable(row), ensure_ascii=False) + "\n")
+
+    def _build_llm_io_rows(self) -> List[Dict[str, Any]]:
+        rows = []
+        for player_key, log in (self.summary.get("proagent_logs") or {}).items():
+            if not log.get("is_proagent"):
+                continue
+            player_id = log.get("player_id")
+            for entry in log.get("episode_llm_log") or []:
+                if not isinstance(entry, dict):
+                    continue
+                rows.append(
+                    safe_jsonable(
+                        {
+                            "episode_id": self._episode_id,
+                            "player_id": player_id,
+                            "player_key": player_key,
+                            **entry,
+                        }
+                    )
+                )
+        rows.sort(key=lambda r: (r.get("timestep") or 0, r.get("player_id") or 0))
+        return rows
+
+    def _build_belief_trace_rows(self) -> List[Dict[str, Any]]:
+        rows = []
+        for player_key, log in (self.summary.get("proagent_logs") or {}).items():
+            if not log.get("is_proagent"):
+                continue
+            player_id = log.get("player_id")
+            for entry in log.get("episode_belief_log") or []:
+                if not isinstance(entry, dict):
+                    continue
+                rows.append(
+                    safe_jsonable(
+                        {
+                            "episode_id": self._episode_id,
+                            "player_id": player_id,
+                            "player_key": player_key,
+                            **entry,
+                        }
+                    )
+                )
+        rows.sort(key=lambda r: (r.get("timestep") or 0, r.get("player_id") or 0))
+        return rows
+
+    def _build_component_trace_rows(self) -> List[Dict[str, Any]]:
+        rows = []
+        for player_key, log in (self.summary.get("proagent_logs") or {}).items():
+            if not log.get("is_proagent"):
+                continue
+            player_id = log.get("player_id")
+            for entry in log.get("episode_controller_log") or []:
+                if not isinstance(entry, dict):
+                    continue
+                rows.append(
+                    safe_jsonable(
+                        {
+                            "episode_id": self._episode_id,
+                            "player_id": player_id,
+                            "player_key": player_key,
+                            **entry,
+                        }
+                    )
+                )
+        rows.sort(key=lambda r: (r.get("timestep") or 0, r.get("player_id") or 0))
+        return rows
 
     def save_episode(self):
         if self._episode_id is None:
             return None, None
-        ep_tag = f"{self._episode_id:03d}"
-        trace_path = os.path.join(
-            self.log_dir, f"episode_{ep_tag}_raw_trace.jsonl"
-        )
-        summary_path = os.path.join(
-            self.log_dir, f"episode_{ep_tag}_summary.json"
-        )
+        names = episode_file_names(self._episode_id)
+        trace_path = os.path.join(self.log_dir, names["raw_trace"])
+        summary_path = os.path.join(self.log_dir, names["summary"])
+        llm_io_path = os.path.join(self.log_dir, names["llm_io"])
+        component_trace_path = os.path.join(self.log_dir, names["component_trace"])
+        belief_trace_path = os.path.join(self.log_dir, names["belief_trace"])
 
-        with open(trace_path, "w", encoding="utf-8") as f:
-            for step in self.raw_steps:
-                f.write(json.dumps(step, ensure_ascii=False) + "\n")
+        self._write_jsonl(trace_path, self.raw_steps)
+        llm_rows = self._build_llm_io_rows()
+        self._write_jsonl(llm_io_path, llm_rows)
+        component_rows = self._build_component_trace_rows()
+        self._write_jsonl(component_trace_path, component_rows)
+        belief_rows = self._build_belief_trace_rows()
+        self._write_jsonl(belief_trace_path, belief_rows)
+
+        files_present = {
+            "summary": True,
+            "raw_trace": True,
+            "llm_io": bool(llm_rows),
+            "component_trace": bool(component_rows),
+            "belief_trace": bool(belief_rows),
+            "skill_nodes": False,
+            "skill_extraction": bool(self.summary.get("skill_graph_extraction")),
+        }
+        if self.summary.get("skill_graph_extraction"):
+            out = self.summary["skill_graph_extraction"].get("output") or {}
+            if out.get("skill_nodes_path"):
+                files_present["skill_nodes"] = os.path.exists(
+                    os.path.join(self.log_dir, os.path.basename(out["skill_nodes_path"]))
+                    if not os.path.isabs(out["skill_nodes_path"])
+                    else out["skill_nodes_path"]
+                )
+        self.summary["logging_index"] = build_logging_index(
+            self._episode_id, files_present=files_present
+        )
 
         with open(summary_path, "w", encoding="utf-8") as f:
             json.dump(safe_jsonable(self.summary), f, indent=2, ensure_ascii=False)
 
         print(f"[EpisodeRecorder] saved {trace_path}")
         print(f"[EpisodeRecorder] saved {summary_path}")
+        if llm_rows:
+            print(f"[EpisodeRecorder] saved {llm_io_path} ({len(llm_rows)} LLM calls)")
+        if component_rows:
+            print(f"[EpisodeRecorder] saved {component_trace_path} ({len(component_rows)} controller steps)")
+        if belief_rows:
+            print(f"[EpisodeRecorder] saved {belief_trace_path} ({len(belief_rows)} belief events)")
+        elif (self.summary.get("belief_summary") or {}).get("belief_revision_flag"):
+            print(
+                "[EpisodeRecorder] belief_trace empty: belief_revision requires "
+                "-pl l3-aip (l2-ap ignores -br)"
+            )
         return summary_path, trace_path
+
+    def save_summary_after_skill_graph(self):
+        """Rewrite summary.json after skill_graph_extraction is attached."""
+        if self._episode_id is None:
+            return
+        names = episode_file_names(self._episode_id)
+        summary_path = os.path.join(self.log_dir, names["summary"])
+        files_present = (self.summary.get("logging_index") or {}).get("files_written") or {}
+        files_present = dict(files_present)
+        files_present["skill_extraction"] = bool(self.summary.get("skill_graph_extraction"))
+        ext = self.summary.get("skill_graph_extraction") or {}
+        out = ext.get("output") or {}
+        if out.get("skill_nodes_path"):
+            files_present["skill_nodes"] = os.path.exists(out["skill_nodes_path"])
+        self.summary["logging_index"] = build_logging_index(
+            self._episode_id, files_present=files_present
+        )
+        with open(summary_path, "w", encoding="utf-8") as f:
+            json.dump(safe_jsonable(self.summary), f, indent=2, ensure_ascii=False)
+        print(f"[EpisodeRecorder] updated {summary_path} (skill_graph_extraction)")
+
+
+def write_experiment_manifest(log_dir: str, variant: dict, episode_records: List[dict]):
+    """Write or overwrite experiment_manifest.json at end of run."""
+    path = os.path.join(log_dir, "experiment_manifest.json")
+    manifest = build_experiment_manifest(log_dir, safe_jsonable(variant), episode_records)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(manifest, f, indent=2, ensure_ascii=False)
+    print(f"[EpisodeRecorder] saved {path}")
+    return path
