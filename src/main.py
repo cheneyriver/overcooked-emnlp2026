@@ -34,6 +34,7 @@ from overcooked_ai_py.mdp.actions import Action
 
 from utils import NEW_LAYOUTS, OLD_LAYOUTS, make_agent
 from episode_logging.episode_recorder import EpisodeRecorder
+from skill_graph.pipeline import update_experiment_skill_graph
 
 
 def resolve_log_dir(variant, layout, horizon, p0_algo, p1_algo, num_episodes):
@@ -107,7 +108,9 @@ def main(variant):
                 agent = make_agent(alg, mdp, layout, model=gpt_model, 
                                    prompt_level=prompt_level, 
                                    belief_revision=belief_revision, 
-                                   retrival_method=retrival_method, K=K)
+                                   retrival_method=retrival_method, K=K,
+                                   api_sleep=variant['api_sleep'],
+                                   api_error_sleep=variant['api_error_sleep'])
             elif alg == "BC":
                 agent = make_agent(alg, mdp, layout, seed_id=ep_idx)
             else:
@@ -195,7 +198,19 @@ def main(variant):
                 agents=team.agents,
                 env=env,
             )
-            recorder.save_episode()
+            summary_path, trace_path = recorder.save_episode()
+            if variant.get("skill_graph") and summary_path:
+                result, nodes_path, graph_path = update_experiment_skill_graph(
+                    log_dir=log_dir,
+                    summary_path=summary_path,
+                    raw_trace_path=trace_path,
+                )
+                n_nodes = len(result.get("skill_nodes") or [])
+                n_segments = len(result.get("candidate_segments") or [])
+                print(
+                    f"[SkillGraph] episode {ep_idx}: {n_segments} segments, "
+                    f"{n_nodes} nodes -> {nodes_path}; merged -> {graph_path}"
+                )
          
         print(f"Episode {ep_idx+1}/{episode}: {r_total}\n====\n\n")
         results.append(r_total)
@@ -250,12 +265,22 @@ if __name__ == '__main__':
     parser.add_argument('--belief_revision', '-br', type=boolean_argument, default=False, help='whether we use belief_revision or not')
     parser.add_argument('--retrival_method', type=str, default="recent_k", choices=['recent_k', 'bert_topk'], help='Use similarity-based(BERT, CLIP) retrieval or retrieve recent K history in dialog.')
     parser.add_argument('--K', type=int, default=1, help="The number of dialogues you want to retrieve.")
+    parser.add_argument('--api_sleep', type=float, default=1.0,
+                        help='Seconds to wait after each successful GPT call (legacy was 10; use 0 to disable)')
+    parser.add_argument('--api_error_sleep', type=float, default=5.0,
+                        help='Seconds to wait after a failed GPT call before retry (429/rate-limit uses at least 10)')
 
     # 
     parser.add_argument('--mode', type=str, default='exp', choices=['exp', 'demo'], help='exp mode run step-by-step, demo mode run via traj')                                
     parser.add_argument('--save', type=boolean_argument, default=True, help='Whether save the result')
     parser.add_argument('--log_dir', type=str, default=None, help='dir to save result')
     parser.add_argument('--debug', type=boolean_argument, default=True, help='debug mode')
+    parser.add_argument(
+        '--skill_graph',
+        type=boolean_argument,
+        default=True,
+        help='After each episode, extract skill nodes and merge into log_dir/skill_graph.json',
+    )
 
 
     args = parser.parse_args()

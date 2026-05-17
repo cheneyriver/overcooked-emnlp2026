@@ -378,7 +378,7 @@ class EpisodeRecorder:
 
     def save_episode(self):
         if self._episode_id is None:
-            return
+            return None, None
         ep_tag = f"{self._episode_id:03d}"
         trace_path = os.path.join(
             self.log_dir, f"episode_{ep_tag}_raw_trace.jsonl"
@@ -396,3 +396,4 @@ class EpisodeRecorder:
 
         print(f"[EpisodeRecorder] saved {trace_path}")
         print(f"[EpisodeRecorder] saved {summary_path}")
+        return summary_path, trace_path

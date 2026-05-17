@@ -95,7 +95,9 @@ class ProMediumLevelAgent(ProAgent):
 			prompt_level='l2-ap', # ['l1-p', 'l2-ap', 'l3-aip']
 			belief_revision=False,
 			retrival_method="recent_k",
-			K=1, 
+			K=1,
+			api_sleep=1.0,
+			api_error_sleep=5.0,
 			auto_unstuck=False,
 			controller_mode='new', # the default overcooked-ai Greedy controller
 			debug_mode='N', 
@@ -119,6 +121,8 @@ class ProMediumLevelAgent(ProAgent):
 
 		self.retrival_method = retrival_method
 		self.K = K
+		self.api_sleep = api_sleep
+		self.api_error_sleep = api_error_sleep
 		
 		self.prev_state = None
 		self.auto_unstuck = auto_unstuck
@@ -151,10 +155,22 @@ class ProMediumLevelAgent(ProAgent):
 	
 		if module_name == "planner":
 			prompt_file = os.path.join(PROMPT_DIR, model_name, module_name, self.prompt_level, f'{self.layout}_{self.agent_index}.{file_type}')
+			if not os.path.exists(prompt_file) and self.prompt_level != "l2-ap":
+				fallback = os.path.join(PROMPT_DIR, model_name, module_name, "l2-ap", f'{self.layout}_{self.agent_index}.{file_type}')
+				if os.path.exists(fallback):
+					print(f"[ProAgent] planner prompt missing: {prompt_file}")
+					print(f"[ProAgent] falling back to: {fallback}")
+					prompt_file = fallback
 		elif module_name == "explainer":
 			prompt_file = os.path.join(PROMPT_DIR, model_name, module_name, f'player{self.agent_index}.{file_type}')
 		else:
 			raise Exception(f"Module {module_name} not supported.")
+
+		if not os.path.exists(prompt_file):
+			raise FileNotFoundError(
+				f"Planner prompt not found: {prompt_file}. "
+				f"For dual ProAgent use --prompt_level l2-ap, or add prompts under prompts/gpt/planner/{self.prompt_level}/."
+			)
 
 		# print(prompt_file)
 		with open(prompt_file, "r") as f:
@@ -165,7 +181,14 @@ class ProMediumLevelAgent(ProAgent):
 			else:
 				print("Unsupported file format.")
 		
-		return Module(messages, self.model, retrival_method, K)
+		return Module(
+			messages,
+			self.model,
+			retrival_method,
+			K,
+			api_sleep=self.api_sleep,
+			api_error_sleep=self.api_error_sleep,
+		)
 
 	def reset(self):
 		self.planner.reset()

@@ -1,8 +1,13 @@
 from openai import OpenAI
 from rich import print as rprint
+import os
 import time
 from typing import Union
 from .utils import convert_messages_to_prompt, retry_with_exponential_backoff
+
+# Throttle after each successful API call (legacy default was 10s). Override via --api_sleep or API_SLEEP_SECONDS.
+DEFAULT_API_SLEEP = float(os.environ.get("API_SLEEP_SECONDS", "1.0"))
+DEFAULT_API_ERROR_SLEEP = float(os.environ.get("API_ERROR_SLEEP_SECONDS", "5.0"))
 
 # Refer to https://platform.openai.com/docs/models/overview
 TOKEN_LIMIT_TABLE = {
@@ -27,7 +32,9 @@ class Module(object):
                  role_messages, 
                  model="gpt-5.1",
                  retrival_method="recent_k",
-                 K=3):
+                 K=3,
+                 api_sleep=None,
+                 api_error_sleep=None):
         '''
         args:  
         use_similarity: 
@@ -37,6 +44,8 @@ class Module(object):
         self.model = model
         self.retrival_method = retrival_method
         self.K = K
+        self.api_sleep = DEFAULT_API_SLEEP if api_sleep is None else float(api_sleep)
+        self.api_error_sleep = DEFAULT_API_ERROR_SLEEP if api_error_sleep is None else float(api_error_sleep)
 
         self.chat_model = True if "gpt" in self.model else False
         self.instruction_head_list = role_messages
@@ -101,7 +110,7 @@ class Module(object):
                         temperature=temperature, 
                         max_tokens=256,
                     )
-                    time.sleep(10)  
+                    self._sleep_after_success()
                 elif self.chat_model or 'gpt' in self.model:
                     response = client.chat.completions.create(
                         model=self.model,
@@ -110,7 +119,7 @@ class Module(object):
                         temperature=temperature, 
                         max_tokens=256,
                     )
-                    time.sleep(10) 
+                    self._sleep_after_success()
                 else:
                     raise Exception(f"Model {self.model} not supported.")
                 
@@ -119,8 +128,20 @@ class Module(object):
             except Exception as e:
                 retry_count += 1
                 rprint("[red][OPENAI ERROR][/red]:", e)
-                time.sleep(20)  
+                self._sleep_after_error(e)
         return self.parse_response(response)
+
+    def _sleep_after_success(self):
+        if self.api_sleep > 0:
+            time.sleep(self.api_sleep)
+
+    def _sleep_after_error(self, error):
+        delay = self.api_error_sleep
+        err = str(error).lower()
+        if "429" in err or "rate" in err or "limit" in err:
+            delay = max(delay, 10.0)
+        if delay > 0:
+            time.sleep(delay)
 
     def parse_response(self, response):
         if self.model == 'claude': 
