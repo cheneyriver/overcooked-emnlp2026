@@ -98,12 +98,30 @@ def build_logging_index(episode_id: int, files_present: Optional[Dict[str, bool]
     return index
 
 
+def build_skill_node_config_manifest(skill_node_config: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Subset of skill config for experiment_manifest.json."""
+    if not skill_node_config:
+        return {}
+    return {
+        "use_skill_node": skill_node_config.get("use_skill_node"),
+        "skill_injection_mode": skill_node_config.get("skill_injection_mode"),
+        "original_skill_node_path": skill_node_config.get("original_skill_node_path"),
+        "resolved_skill_node_path": skill_node_config.get("resolved_skill_node_path"),
+        "fallback_used": skill_node_config.get("fallback_used"),
+        "skill_retrieval_threshold": skill_node_config.get("skill_retrieval_threshold"),
+        "skill_retrieval_top_k": skill_node_config.get("skill_retrieval_top_k"),
+        "skill_graph_mode": skill_node_config.get("skill_graph_mode"),
+        "extraction_skill_graph_path": skill_node_config.get("extraction_skill_graph_path"),
+    }
+
+
 def build_experiment_manifest(
     log_dir: str,
     variant: Dict[str, Any],
     episodes: List[Dict[str, Any]],
+    skill_node_config: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    return {
+    manifest = {
         "log_dir": log_dir,
         "variant": variant,
         "experiment_files": EXPERIMENT_FILES,
@@ -111,3 +129,7 @@ def build_experiment_manifest(
         "llm_components": LLM_COMPONENTS,
         "episodes": episodes,
     }
+    cfg = build_skill_node_config_manifest(skill_node_config)
+    if cfg:
+        manifest["skill_node_config"] = cfg
+    return manifest

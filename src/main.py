@@ -36,6 +36,7 @@ from utils import NEW_LAYOUTS, OLD_LAYOUTS, make_agent
 from episode_logging.episode_recorder import EpisodeRecorder, write_experiment_manifest
 from episode_logging.manifest import episode_file_names
 from skill_graph.pipeline import update_experiment_skill_graph
+from skill_graph.skill_path import build_skill_node_config, resolve_skill_node_path
 
 
 def resolve_log_dir(variant, layout, horizon, p0_algo, p1_algo, num_episodes):
@@ -91,11 +92,28 @@ def main(variant):
             recorder = EpisodeRecorder(log_dir)
             print(f"[EpisodeRecorder] logging to {log_dir}")
 
+    skill_node_config = build_skill_node_config(variant, log_dir)
+    if skill_node_config.get("use_skill_node") or variant.get("skill_graph"):
+        print(
+            f"[SkillGraph] extract={bool(variant.get('skill_graph'))} "
+            f"mode={variant.get('skill_extraction_mode', 'llm')} | "
+            f"inject={bool(skill_node_config.get('use_skill_node'))} "
+            f"graph_mode={skill_node_config.get('skill_graph_mode')} "
+            f"path={skill_node_config.get('resolved_skill_node_path')} "
+            f"threshold={skill_node_config.get('skill_retrieval_threshold')}"
+        )
+
     start_time = time.time()
     results = []
     episode_manifest_records = []
 
-    for ep_idx in range(episode):  
+    for ep_idx in range(episode):
+
+        episode_path_resolution = resolve_skill_node_path(
+            variant.get("skill_node_path"),
+            log_dir,
+            bool(variant.get("use_skill_node")),
+        )
 
         agents_list = []
         for alg in [p0_algo, p1_algo]:
@@ -112,7 +130,17 @@ def main(variant):
                                    belief_revision=belief_revision, 
                                    retrival_method=retrival_method, K=K,
                                    api_sleep=variant['api_sleep'],
-                                   api_error_sleep=variant['api_error_sleep'])
+                                   api_error_sleep=variant['api_error_sleep'],
+                                   use_skill_node=variant.get('use_skill_node', True),
+                                   skill_node_path=episode_path_resolution.get("resolved_skill_node_path"),
+                                   skill_retrieval_top_k=variant.get('skill_retrieval_top_k', 1),
+                                   skill_retrieval_threshold=variant.get('skill_retrieval_threshold', 0.5),
+                                   skill_injection_mode=variant.get('skill_injection_mode', 'content_code_hint'),
+                                   p0_algo=p0_algo,
+                                   p1_algo=p1_algo,
+                                   skill_log_dir=log_dir,
+                                   skill_path_resolution=episode_path_resolution,
+                                   skill_graph_mode=skill_node_config.get("skill_graph_mode"))
             elif alg == "BC":
                 agent = make_agent(alg, mdp, layout, seed_id=ep_idx)
             else:
@@ -122,9 +150,29 @@ def main(variant):
         team = AgentGroup(*agents_list)
         team.reset()
 
+        for agent in team.agents:
+            if hasattr(agent, "configure_skill_node_loading"):
+                agent.configure_skill_node_loading(
+                    episode_path_resolution,
+                    episode_id=ep_idx,
+                    skill_graph_mode=skill_node_config.get("skill_graph_mode"),
+                )
+
         env.reset()
         r_total = 0
         episode_done = False
+
+        skill_load_info = None
+        for agent in team.agents:
+            if hasattr(agent, "loaded_skill_nodes_count"):
+                skill_load_info = {
+                    "episode_id": ep_idx,
+                    "resolved_skill_node_path": getattr(agent, "skill_node_path", None),
+                    "loaded_skill_nodes_count": agent.loaded_skill_nodes_count,
+                    "skill_graph_mode": getattr(agent, "skill_graph_mode", None),
+                    "path_resolution": getattr(agent, "skill_path_resolution", None),
+                }
+                break
 
         if recorder is not None:
             recorder.start_episode(
@@ -135,6 +183,7 @@ def main(variant):
                 p1_algo=p1_algo,
                 variant=variant,
                 mdp=env.mdp,
+                skill_load_info=skill_load_info,
             )
 
         if mode == 'exp':
@@ -206,6 +255,10 @@ def main(variant):
                     log_dir=log_dir,
                     summary_path=summary_path,
                     raw_trace_path=trace_path,
+                    extraction_mode=variant.get("skill_extraction_mode", "llm"),
+                    gpt_model=variant.get("gpt_model", "gpt-3.5-turbo"),
+                    api_sleep=variant.get("api_sleep", 1.0),
+                    api_error_sleep=variant.get("api_error_sleep", 5.0),
                 )
                 recorder.attach_skill_graph_extraction(extraction_record)
                 recorder.save_summary_after_skill_graph()
@@ -216,11 +269,14 @@ def main(variant):
                     f"{n_nodes} nodes -> {nodes_path}; merged -> {graph_path}"
                 )
             ep_files = episode_file_names(ep_idx)
-            episode_manifest_records.append({
+            ep_record = {
                 "episode_id": ep_idx,
                 "total_reward": r_total,
                 "files": {k: os.path.join(log_dir, v) for k, v in ep_files.items()},
-            })
+            }
+            if skill_load_info:
+                ep_record["skill_load"] = skill_load_info
+            episode_manifest_records.append(ep_record)
 
         print(f"Episode {ep_idx+1}/{episode}: {r_total}\n====\n\n")
         results.append(r_total)
@@ -253,7 +309,10 @@ def main(variant):
             json.dump(result_dict, f, indent=4)
 
         if log_dir and episode_manifest_records:
-            write_experiment_manifest(log_dir, variant, episode_manifest_records)
+            write_experiment_manifest(
+                log_dir, variant, episode_manifest_records,
+                skill_node_config=skill_node_config,
+            )
 
 
     
@@ -292,7 +351,37 @@ if __name__ == '__main__':
         '--skill_graph',
         type=boolean_argument,
         default=True,
-        help='After each episode, extract skill nodes and merge into log_dir/skill_graph.json',
+        help='After each episode, extract skill nodes into log_dir/skill_graph.json (default: on)',
+    )
+    parser.add_argument(
+        '--use_skill_node',
+        type=boolean_argument,
+        default=True,
+        help='Retrieve skill nodes and inject into Planner prompt (default: on; use False to ablate)',
+    )
+    parser.add_argument(
+        '--skill_node_path',
+        type=str,
+        default=None,
+        help='Override skill_graph.json path (default: log_dir/skill_graph.json)',
+    )
+    parser.add_argument('--skill_retrieval_top_k', type=int, default=1,
+                        help='Max skill nodes injected per Planner step (default: 1)')
+    parser.add_argument('--skill_retrieval_threshold', type=float, default=0.5,
+                        help='Min similarity to inject; below threshold skips injection (default: 0.5)')
+    parser.add_argument(
+        '--skill_injection_mode',
+        type=str,
+        default='content_code_hint',
+        choices=['none', 'content_only', 'content_code_hint', 'random_node'],
+        help='Skill injection ablation mode',
+    )
+    parser.add_argument(
+        '--skill_extraction_mode',
+        type=str,
+        default='llm',
+        choices=['llm', 'rule_based'],
+        help='How to build skill nodes after each episode: llm (default) or rule_based ablation',
     )
 
 

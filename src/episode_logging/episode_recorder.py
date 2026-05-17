@@ -304,6 +304,7 @@ class EpisodeRecorder:
         p1_algo,
         variant=None,
         mdp=None,
+        skill_load_info=None,
     ):
         self._episode_id = episode_id
         self._horizon = horizon
@@ -337,6 +338,7 @@ class EpisodeRecorder:
             "skill_proposals": [],
             "edge_proposals": [],
             "skill_graph_extraction": None,
+            "skill_load_info": safe_jsonable(skill_load_info) if skill_load_info else None,
             "logging_index": build_logging_index(episode_id),
         }
 
@@ -426,6 +428,9 @@ class EpisodeRecorder:
         self.summary["failure_events"] = _build_failure_events(proagent_logs)
 
     def _write_jsonl(self, path: str, rows: List[Dict[str, Any]]):
+        parent = os.path.dirname(path)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
         with open(path, "w", encoding="utf-8") as f:
             for row in rows:
                 f.write(json.dumps(safe_jsonable(row), ensure_ascii=False) + "\n")
@@ -499,6 +504,7 @@ class EpisodeRecorder:
     def save_episode(self):
         if self._episode_id is None:
             return None, None
+        os.makedirs(self.log_dir, exist_ok=True)
         names = episode_file_names(self._episode_id)
         trace_path = os.path.join(self.log_dir, names["raw_trace"])
         summary_path = os.path.join(self.log_dir, names["summary"])
@@ -574,10 +580,20 @@ class EpisodeRecorder:
         print(f"[EpisodeRecorder] updated {summary_path} (skill_graph_extraction)")
 
 
-def write_experiment_manifest(log_dir: str, variant: dict, episode_records: List[dict]):
+def write_experiment_manifest(
+    log_dir: str,
+    variant: dict,
+    episode_records: List[dict],
+    skill_node_config=None,
+):
     """Write or overwrite experiment_manifest.json at end of run."""
     path = os.path.join(log_dir, "experiment_manifest.json")
-    manifest = build_experiment_manifest(log_dir, safe_jsonable(variant), episode_records)
+    manifest = build_experiment_manifest(
+        log_dir,
+        safe_jsonable(variant),
+        episode_records,
+        skill_node_config=safe_jsonable(skill_node_config) if skill_node_config else None,
+    )
     with open(path, "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=2, ensure_ascii=False)
     print(f"[EpisodeRecorder] saved {path}")

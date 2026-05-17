@@ -24,16 +24,28 @@ def build_extraction_record(
     nodes_path: str,
     graph_path: str,
 ) -> Dict[str, Any]:
-    """Structured I/O record for Skill Node Extraction (no LLM; rule-based)."""
+    """Structured I/O record for Skill Node Extraction."""
     meta = result.get("metadata") or {}
+    extraction_mode = result.get("extraction_mode") or "llm"
+    uses_llm = extraction_mode == "llm"
+    if uses_llm:
+        extraction_method = "llm_case_memory"
+        component_role = (
+            "Rule-based log compression into candidate_segments; LLM reads segments "
+            "and writes case-based skill_nodes (context, keywords, content, code_hint)"
+        )
+    else:
+        extraction_method = "rule_based_case_memory"
+        component_role = (
+            "Compress episode logs into candidate_segments, then emit case-based "
+            "skill_nodes via fixed SKILL_SPECS templates (ablation only)"
+        )
     return {
         "episode_id": result.get("episode_id"),
-        "extraction_method": "rule_based_case_memory",
-        "component_role": (
-            "Compress episode logs into candidate_segments, then emit case-based "
-            "skill_nodes (context, keywords, content, code_hint) for future retrieval"
-        ),
-        "uses_llm": False,
+        "extraction_mode": extraction_mode,
+        "extraction_method": extraction_method,
+        "component_role": component_role,
+        "uses_llm": uses_llm,
         "input": {
             "summary_path": summary_path,
             "raw_trace_path": raw_trace_path,
@@ -55,6 +67,7 @@ def build_extraction_record(
             "candidate_segments": result.get("candidate_segments") or [],
             "segment_count": len(result.get("candidate_segments") or []),
         },
+        "llm_extraction": result.get("llm_extraction"),
         "output": {
             "skill_nodes": result.get("skill_nodes") or [],
             "skill_node_count": len(result.get("skill_nodes") or []),
@@ -68,6 +81,11 @@ def update_experiment_skill_graph(
     log_dir: str,
     summary_path: str,
     raw_trace_path: Optional[str] = None,
+    *,
+    extraction_mode: str = "llm",
+    gpt_model: str = "gpt-3.5-turbo",
+    api_sleep: float = 1.0,
+    api_error_sleep: float = 5.0,
 ) -> Tuple[Dict[str, Any], str, str, Dict[str, Any]]:
     """
     Extract per-episode skill nodes, write skill_nodes_episode_XXX.json,
@@ -78,6 +96,10 @@ def update_experiment_skill_graph(
     result = extract_skill_nodes_from_episode(
         summary_path=summary_path,
         raw_trace_path=raw_trace_path,
+        extraction_mode=extraction_mode,
+        gpt_model=gpt_model,
+        api_sleep=api_sleep,
+        api_error_sleep=api_error_sleep,
     )
     eid = result.get("episode_id")
     nodes_path = os.path.join(

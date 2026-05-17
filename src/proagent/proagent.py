@@ -102,7 +102,18 @@ class ProMediumLevelAgent(ProAgent):
 			controller_mode='new', # the default overcooked-ai Greedy controller
 			debug_mode='N', 
 			agent_index=None,
-			outdir = None 
+			outdir = None,
+			# Skill node retrieval / Planner injection (default off)
+			use_skill_node=False,
+			skill_node_path=None,
+			skill_retrieval_top_k=1,
+			skill_retrieval_threshold=0.5,
+			skill_injection_mode="content_code_hint",
+			p0_algo=None,
+			p1_algo=None,
+			skill_log_dir=None,
+			skill_path_resolution=None,
+			skill_graph_mode=None,
 	):
 		super().__init__(model=model)
 
@@ -123,6 +134,25 @@ class ProMediumLevelAgent(ProAgent):
 		self.K = K
 		self.api_sleep = api_sleep
 		self.api_error_sleep = api_error_sleep
+
+		self.use_skill_node = bool(use_skill_node)
+		self.skill_node_path = skill_node_path
+		self.skill_log_dir = skill_log_dir
+		self.skill_path_resolution = skill_path_resolution or {}
+		self.skill_graph_mode = skill_graph_mode or "disabled"
+		self.skill_retrieval_top_k = int(skill_retrieval_top_k)
+		self.skill_retrieval_threshold = float(skill_retrieval_threshold)
+		self.skill_injection_mode = skill_injection_mode or "content_code_hint"
+		_p0 = p0_algo or "unknown"
+		_p1 = p1_algo or "unknown"
+		self.skill_agent_pair = f"{_p0}-{_p1}"
+		self._skill_nodes_cache = []
+		self.loaded_skill_nodes_count = 0
+		self._skill_last_delivery_timestep = None
+		self._skill_last_failure_reason = None
+		self._skill_episode_id = None
+		if self.use_skill_node:
+			self._reload_skill_nodes()
 		
 		self.prev_state = None
 		self.auto_unstuck = auto_unstuck
@@ -140,6 +170,54 @@ class ProMediumLevelAgent(ProAgent):
 		self.episode_belief_log = []
 
 		self.layout_prompt = self.generate_layout_prompt()
+
+	def configure_skill_node_loading(self, path_resolution, episode_id=None, skill_graph_mode=None):
+		"""Re-resolve path and reload nodes at episode start (online accumulation)."""
+		self.skill_path_resolution = path_resolution or {}
+		self.skill_node_path = self.skill_path_resolution.get("resolved_skill_node_path")
+		if skill_graph_mode is not None:
+			self.skill_graph_mode = skill_graph_mode
+		self._skill_episode_id = episode_id
+		if self.use_skill_node:
+			self._reload_skill_nodes()
+
+	def _reload_skill_nodes(self):
+		from skill_graph.skill_path import resolve_skill_node_path
+		from skill_graph.skill_retriever import load_skill_nodes
+
+		if not self.use_skill_node:
+			self._skill_nodes_cache = []
+			self.loaded_skill_nodes_count = 0
+			return
+
+		if self.skill_path_resolution:
+			resolution = self.skill_path_resolution
+		else:
+			resolution = resolve_skill_node_path(
+				self.skill_node_path,
+				self.skill_log_dir,
+				True,
+			)
+			self.skill_path_resolution = resolution
+			self.skill_node_path = resolution.get("resolved_skill_node_path")
+
+		path = resolution.get("resolved_skill_node_path")
+		if path and os.path.isfile(path):
+			self._skill_nodes_cache = load_skill_nodes(path)
+		else:
+			self._skill_nodes_cache = []
+		self.loaded_skill_nodes_count = len(self._skill_nodes_cache)
+
+		ep = self._skill_episode_id
+		ep_tag = f"episode {ep}" if ep is not None else "episode ?"
+		print(
+			f"[SkillNode] {ep_tag} reload: path={path!r} "
+			f"exists={resolution.get('path_exists')} "
+			f"loaded={self.loaded_skill_nodes_count} "
+			f"fallback={resolution.get('fallback_used')} "
+			f"reason={resolution.get('reason')} "
+			f"mode={self.skill_graph_mode}"
+		)
 
 
 	def set_mdp(self, mdp):
@@ -207,6 +285,8 @@ class ProMediumLevelAgent(ProAgent):
 		self.episode_decision_log = []
 		self.episode_controller_log = []
 		self.episode_belief_log = []
+		self._skill_last_delivery_timestep = None
+		self._skill_last_failure_reason = None
 
 	def belief_revision_active(self):
 		return self.prompt_level == "l3-aip" and bool(self.belief_revision)
@@ -437,6 +517,7 @@ class ProMediumLevelAgent(ProAgent):
 
 		count = 0
 		while not self.validate_current_ml_action(state):
+			self._skill_last_failure_reason = "validation_failed_pending"
 			self.episode_decision_log.append({
 				"timestep": self.current_timestep,
 				"event": "validation_failed",
@@ -647,19 +728,24 @@ class ProMediumLevelAgent(ProAgent):
 		else:
 			belief_prompt = ''
 		state_only_prompt = self.generate_state_prompt(state)
-		state_prompt = belief_prompt + state_only_prompt
+		skill_suffix, skill_retrieval_log = self._build_skill_memory_injection(state)
+		state_prompt = belief_prompt + state_only_prompt + skill_suffix
 		self._append_belief_log(
 			ts,
 			"planner_observation",
 			extra={
 				"belief_prompt": belief_prompt,
 				"state_prompt": state_only_prompt,
+				"skill_retrieval": skill_retrieval_log,
 				"combined_observation_prompt": state_prompt,
 			},
 		)
 
 		print(f"\n\n### Observation module to GPT\n")   
 		print(f"{state_prompt}")
+		if skill_retrieval_log.get("injected"):
+			print(f"\n[SkillNode] injected {skill_retrieval_log.get('retrieved_node_id')} "
+				  f"(score={skill_retrieval_log.get('retrieval_score')})")
 
 		state_message = {"role": "user", "content": state_prompt}
 		self.planner.current_user_message = state_message
@@ -719,7 +805,8 @@ class ProMediumLevelAgent(ProAgent):
 			timestep=ts,
 			input_payload={
 				"belief_prompt": belief_prompt,
-				"state_prompt": state_prompt,
+				"state_prompt": state_only_prompt,
+				"skill_retrieval": skill_retrieval_log,
 				"messages": messages_sent,
 				# backward-compatible aliases
 				"prompt": state_prompt,
@@ -733,6 +820,7 @@ class ProMediumLevelAgent(ProAgent):
 			extra={
 				"parsed_ml_action": ml_action,
 				"current_ml_action": ml_action,
+				"skill_retrieval": skill_retrieval_log,
 			},
 		)
 		self.episode_decision_log.append({
@@ -746,6 +834,28 @@ class ProMediumLevelAgent(ProAgent):
 		self.current_ml_action_steps = 0
 		return ml_action
 
+	def _build_skill_memory_injection(self, state):
+		"""Retrieve top-1 skill node and format injection block (Planner user prompt only)."""
+		if not self.use_skill_node:
+			return "", {
+				"enabled": False,
+				"injected": False,
+				"reason": "disabled",
+			}
+		from skill_graph.skill_injector import run_skill_retrieval_and_injection
+		return run_skill_retrieval_and_injection(
+			self,
+			state,
+			enabled=True,
+			skill_nodes=self._skill_nodes_cache or [],
+			injection_mode=self.skill_injection_mode,
+			top_k=self.skill_retrieval_top_k,
+			threshold=self.skill_retrieval_threshold,
+			layout=self.layout,
+			agent_pair=self.skill_agent_pair,
+			path_resolution=self.skill_path_resolution,
+			loaded_skill_nodes_count=self.loaded_skill_nodes_count,
+		)
 
 
 	##################
@@ -843,11 +953,15 @@ class ProMediumLevelAgent(ProAgent):
 		success_feedback = f"### Controller Validation\nPlayer {self.agent_index} succeeded at {self.current_ml_action}. \n"
 		print(success_feedback)
 		ts = getattr(state, "timestep", self.current_timestep)
+		completed = self.current_ml_action
 		self.episode_decision_log.append({
 			"timestep": ts,
 			"event": "skill_completed",
-			"completed_skill": self.current_ml_action,
+			"completed_skill": completed,
+			"completed_ml_action": completed,
 		})
+		if completed and "deliver_soup" in str(completed):
+			self._skill_last_delivery_timestep = ts
 		if 'wait' not in success_feedback:
 			self.planner.add_msg_to_dialog_history({"role": "user", "content": f'Player {self.agent_index} succeeded at {self.current_ml_action}.'})
 		
@@ -889,6 +1003,7 @@ class ProMediumLevelAgent(ProAgent):
 				"failure_reason": failure_explanation,
 			},
 		)
+		self._skill_last_failure_reason = failure_explanation
 		self.episode_decision_log.append({
 			"timestep": ts,
 			"event": "explainer_after_validation_failure",

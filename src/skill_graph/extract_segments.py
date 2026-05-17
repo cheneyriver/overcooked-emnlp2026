@@ -5,6 +5,7 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from .schemas import MIDDLE_LEVEL_SKILLS, make_candidate_segment
+from .skill_environment import normalize_failure_reason, parse_counter_supply_from_text
 
 PRIMITIVE_SKILLS = MIDDLE_LEVEL_SKILLS  # legacy alias for segment helpers
 
@@ -73,29 +74,31 @@ def _agent_ml_pair(step: Dict[str, Any]) -> Tuple[Optional[str], Optional[str]]:
     return p0, p1
 
 
-def normalize_failure_reason(text: Any) -> str:
-    if not text:
-        return "unknown"
-    t = str(text).lower()
-    if "hand is not empty" in t or "hand not empty" in t or "cannot pickup" in t and "not empty" in t:
-        return "hand_not_empty"
-    if "not holding dish" in t or "no dish" in t and "hand" in t:
-        return "not_holding_dish"
-    if "not holding soup" in t or "no soup" in t and "hand" in t:
-        return "not_holding_soup"
-    if "holding an onion" in t and "pickup" in t and "dish" in t:
-        return "hand_not_empty"
-    if "not holding onion" in t:
-        return "not_holding_onion"
-    if "already has 3" in t or "pot already" in t and "full" in t:
-        return "pot_already_full"
-    if "already cooking" in t or "just started cooking" in t or "not ready yet" in t:
-        return "soup_not_ready"
-    if "pot is empty" in t or "pot empty" in t:
-        return "pot_empty"
-    if "blocked" in t or "path" in t:
-        return "path_blocked"
-    return "unknown"
+def _failure_pattern_for_bucket(bucket: Dict[str, Any]) -> str:
+    """Map aggregated failure bucket to a specific SKILL_SPECS pattern when possible."""
+    skills = bucket.get("failed_skills") or []
+    reasons = set(bucket.get("reasons") or [])
+    count = int(bucket.get("count") or 0)
+
+    if "pickup_onion" in skills and reasons & {
+        "no_onion_on_counter",
+        "no_pickup_source",
+        "path_blocked",
+    }:
+        return "counter_pickup_unavailable"
+    if "pickup_dish" in skills and reasons & {"no_dish_on_counter", "no_pickup_source"}:
+        return "counter_pickup_unavailable"
+    if "put_onion_in_pot" in skills and reasons & {
+        "not_holding_onion",
+        "pot_already_cooking",
+        "pot_already_full",
+    }:
+        return "pot_state_blocks_put_onion"
+    if "fill_dish_with_soup" in skills and reasons & {"not_holding_dish", "not_holding_soup"}:
+        return "fill_soup_precondition_failed"
+    if count >= 2:
+        return "repeated_invalid_skill_selection"
+    return "invalid_skill_selection"
 
 
 def compress_segments(segments: List[Dict[str, Any]], max_per_type: int = 3) -> List[Dict[str, Any]]:
@@ -217,7 +220,62 @@ def extract_reward_segments(
     return segments
 
 
-def extract_failure_segments(summary: Dict[str, Any]) -> List[Dict[str, Any]]:
+def _failure_feedback_from_summary(
+    summary: Dict[str, Any],
+    player: str,
+    timestep: Any,
+) -> str:
+    """Explainer user prompt often includes full state_prompt with counter lines."""
+    pk = player if player in ("player_0", "player_1") else "player_0"
+    for entry in (summary.get("proagent_logs") or {}).get(pk, {}).get("episode_llm_log") or []:
+        if entry.get("module") != "explainer":
+            continue
+        if timestep is not None and entry.get("timestep") != timestep:
+            continue
+        inp = entry.get("input") or {}
+        return str(inp.get("failure_feedback") or inp.get("prompt") or "")
+    return ""
+
+
+def _enrich_failure_reason_from_trace(
+    fe: Dict[str, Any],
+    raw_trace: Optional[List[Dict[str, Any]]],
+    summary: Optional[Dict[str, Any]] = None,
+) -> str:
+    """Use state_string at failure timestep when Explainer text is vague."""
+    feedback = fe.get("failure_feedback") or ""
+    if not feedback and summary is not None:
+        feedback = _failure_feedback_from_summary(
+            summary, str(fe.get("player") or "player_0"), fe.get("timestep")
+        )
+    reason = normalize_failure_reason(fe.get("failure_reason"))
+    if reason == "unknown" and feedback:
+        reason = normalize_failure_reason(feedback)
+    if reason != "unknown" or not raw_trace:
+        return reason
+    ts = fe.get("timestep")
+    skill = _norm_ml(fe.get("failed_skill"))
+    if ts is None or not skill:
+        return reason
+    for step in raw_trace:
+        if int(step.get("timestep", -1)) != int(ts):
+            continue
+        ss = (step.get("state") or {}).get("state_string") or ""
+        supply = parse_counter_supply_from_text(ss)
+        if skill == "pickup_onion" and supply.get("no_onion_on_counter"):
+            return "no_onion_on_counter"
+        if skill == "pickup_dish" and supply.get("no_dish_on_counter"):
+            return "no_dish_on_counter"
+        if skill == "put_onion_in_pot" and "cooking" in ss.lower():
+            return "pot_already_cooking"
+        break
+    return reason
+
+
+def extract_failure_segments(
+    summary: Dict[str, Any],
+    raw_trace: Optional[List[Dict[str, Any]]] = None,
+) -> List[Dict[str, Any]]:
     segments = []
     failures = list(summary.get("failure_events") or [])
 
@@ -240,7 +298,7 @@ def extract_failure_segments(summary: Dict[str, Any]) -> List[Dict[str, Any]]:
     by_pattern: Dict[str, Dict[str, Any]] = {}
     for fe in failures:
         skill = _norm_ml(fe.get("failed_skill")) or "unknown"
-        reason = normalize_failure_reason(fe.get("failure_reason"))
+        reason = _enrich_failure_reason_from_trace(fe, raw_trace, summary)
         key = f"{skill}|{reason}"
         bucket = by_pattern.setdefault(
             key,
@@ -264,7 +322,7 @@ def extract_failure_segments(summary: Dict[str, Any]) -> List[Dict[str, Any]]:
         ts_list = bucket["timesteps"]
         t0 = min(ts_list) if ts_list else 0
         t1 = max(ts_list) if ts_list else t0
-        pattern = "repeated_invalid_skill_selection" if bucket["count"] >= 2 else "invalid_skill_selection"
+        pattern = _failure_pattern_for_bucket(bucket)
         segments.append(
             make_candidate_segment(
                 segment_id=f"seg_failure_{i:04d}",
@@ -273,7 +331,8 @@ def extract_failure_segments(summary: Dict[str, Any]) -> List[Dict[str, Any]]:
                 summary=(
                     f"Agents repeatedly selected skills whose preconditions were not satisfied "
                     f"({', '.join(bucket['failed_skills'][:3])}). "
-                    f"Normalized reasons: {', '.join(bucket['reasons'][:4])}."
+                    f"Normalized reasons: {', '.join(bucket['reasons'][:4])}. "
+                    f"Derived pattern: {pattern}."
                 ),
                 signals={
                     "failure_count": bucket["count"],
@@ -488,13 +547,43 @@ def extract_coordination_segments(
     return segments
 
 
+def _refine_productive_wait_segments(
+    segments: List[Dict[str, Any]],
+    raw_trace: Optional[List[Dict[str, Any]]],
+) -> List[Dict[str, Any]]:
+    """When failures show empty counters, relabel long-wait stagnation as productive waiting."""
+    has_counter_fail = any(
+        (s.get("signals") or {}).get("pattern") == "counter_pickup_unavailable"
+        for s in segments
+        if s.get("segment_type") == "failure_segment"
+    )
+    if not has_counter_fail:
+        return segments
+
+    for seg in segments:
+        if seg.get("segment_type") != "stagnation_segment":
+            continue
+        sig = seg.get("signals") or {}
+        if int(sig.get("wait_count") or 0) < STAGNATION_WAIT_REPEAT:
+            continue
+        t0, t1 = seg.get("timestep_range") or [0, 0]
+        sig["pattern"] = "productive_wait_for_supply"
+        seg["signals"] = sig
+        seg["summary"] = (
+            f"Team waited while counters lacked supply (timesteps {t0}-{t1}). "
+            "Waiting for teammate to place onions or dishes is correct in counter-only pickup layouts."
+        )
+    return segments
+
+
 def extract_candidate_segments(
     summary: Dict[str, Any],
     raw_trace: Optional[List[Dict[str, Any]]],
 ) -> List[Dict[str, Any]]:
     segments = []
     segments.extend(extract_reward_segments(summary, raw_trace))
-    segments.extend(extract_failure_segments(summary))
+    segments.extend(extract_failure_segments(summary, raw_trace))
     segments.extend(extract_stagnation_segments(summary, raw_trace))
     segments.extend(extract_coordination_segments(summary, raw_trace))
+    segments = _refine_productive_wait_segments(segments, raw_trace)
     return compress_segments(segments)

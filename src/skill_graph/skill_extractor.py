@@ -243,7 +243,154 @@ SKILL_SPECS: Dict[str, Dict[str, Any]] = {
         "utility": 0.55,
         "confidence": 0.65,
     },
-    # --- Failure recovery memories ---
+    # --- Counter / supply-aware skills (counter-pickup layouts, e.g. forced_coordination) ---
+    "counter_pickup_unavailable": {
+        "node_id_suffix": "wait_for_counter_supply",
+        "context": {
+            "team_phase": "awaiting_counter_supply",
+            "pot_status": "needs_onions_or_empty",
+            "self_status": "holding_nothing",
+            "teammate_status": "unknown_or_complementary",
+            "progress_status": "low_progress_with_repeated_precondition_failure",
+        },
+        "keywords": [
+            "counter_pickup_unavailable",
+            "no_onion_on_counter",
+            "no_dish_on_counter",
+            "awaiting_onion_on_counter",
+            "awaiting_counter_supply",
+            "pickup_onion",
+            "pickup_dish",
+            "wait",
+            "productive_wait_for_supply",
+            "place_onion_on_counter",
+        ],
+        "content": (
+            "When the agent can only pick up from counters and the needed object is not on any "
+            "reachable counter, waiting is correct. Do not repeat pickup or put_onion without holding "
+            "the ingredient. Wait for the teammate to place onions or dishes on the counter."
+        ),
+        "code_hint": [
+            "if No counters have onion and hand is empty: wait(1)",
+            "if No counters have dish and soup is ready or cooking: wait(1)",
+            "only pickup_onion when a counter has onion",
+            "only pickup_dish when a counter has dish",
+            "do NOT put_onion_in_pot without holding an onion",
+        ],
+        "utility": 0.72,
+        "confidence": 0.78,
+    },
+    "productive_wait_for_supply": {
+        "node_id_suffix": "productive_wait_for_counter_supply",
+        "context": {
+            "team_phase": "awaiting_counter_supply",
+            "pot_status": "unknown",
+            "self_status": "holding_nothing",
+            "teammate_status": "unknown_or_complementary",
+            "progress_status": "long_no_progress",
+        },
+        "keywords": [
+            "productive_wait_for_supply",
+            "long_wait_without_clear_role",
+            "no_progress_window",
+            "wait",
+            "no_onion_on_counter",
+            "counter_pickup_unavailable",
+        ],
+        "content": (
+            "Extended waiting while counters lack supply is productive coordination, not failure. "
+            "Keep waiting or request teammate delivery to counters before pickup."
+        ),
+        "code_hint": [
+            "wait(1)",
+            "do NOT pickup_onion when counters have no onion",
+            "when counter gains onion: pickup_onion -> put_onion_in_pot",
+        ],
+        "utility": 0.68,
+        "confidence": 0.74,
+    },
+    "pot_state_blocks_put_onion": {
+        "node_id_suffix": "pot_blocks_put_onion",
+        "context": {
+            "team_phase": "pot_cooking",
+            "pot_status": "cooking",
+            "self_status": "holding_onion",
+            "teammate_status": "unknown_or_complementary",
+            "progress_status": "low_progress_with_repeated_precondition_failure",
+        },
+        "keywords": [
+            "pot_state_blocks_put_onion",
+            "pot_already_cooking",
+            "pot_already_full",
+            "not_holding_onion",
+            "put_onion_in_pot",
+            "pickup_dish",
+            "place_obj_on_counter",
+        ],
+        "content": (
+            "Do not put onions in a pot that is already full or cooking. If holding an onion, place it "
+            "on a counter or prepare the dish pipeline; if empty-handed, advance dish pickup when soup is ready."
+        ),
+        "code_hint": [
+            "if pot is cooking or full: do NOT put_onion_in_pot",
+            "if holding onion and pot cooking: place_obj_on_counter or wait(1)",
+            "if pot ready and empty-handed: pickup_dish when available on counter",
+        ],
+        "utility": 0.7,
+        "confidence": 0.76,
+    },
+    "fill_soup_precondition_failed": {
+        "node_id_suffix": "fill_soup_needs_dish_first",
+        "context": {
+            "team_phase": "dish_delivery",
+            "pot_status": "ready",
+            "self_status": "holding_nothing",
+            "teammate_status": "unknown_or_complementary",
+            "progress_status": "low_progress_with_repeated_precondition_failure",
+        },
+        "keywords": [
+            "fill_soup_precondition_failed",
+            "not_holding_dish",
+            "fill_dish_with_soup",
+            "pickup_dish",
+        ],
+        "content": (
+            "fill_dish_with_soup requires a dish in hand. Pick up a dish from the counter (or dispenser) "
+            "before filling when the pot is ready or cooking."
+        ),
+        "code_hint": [
+            "pickup_dish",
+            "fill_dish_with_soup",
+            "deliver_soup",
+        ],
+        "utility": 0.68,
+        "confidence": 0.72,
+    },
+    "holding_soup_must_deliver": {
+        "node_id_suffix": "must_deliver_soup_now",
+        "context": {
+            "team_phase": "dish_delivery",
+            "pot_status": "unknown",
+            "self_status": "holding_soup",
+            "teammate_status": "unknown_or_complementary",
+            "progress_status": "reward_or_delivery_nearby",
+        },
+        "keywords": [
+            "holding_soup",
+            "holding_soup_must_deliver",
+            "deliver_soup",
+            "dish_with_soup",
+        ],
+        "content": (
+            "When holding a dish with soup, delivering immediately is mandatory. Do not pickup, fill, or wait."
+        ),
+        "code_hint": [
+            "deliver_soup",
+        ],
+        "utility": 0.85,
+        "confidence": 0.82,
+    },
+    # --- Failure recovery memories (generic; prefer specific patterns above) ---
     "repeated_invalid_skill_selection": {
         "node_id_suffix": "recover_from_wrong_object_replanning",
         "context": {
@@ -522,6 +669,26 @@ def _build_node_from_spec(
     )
 
 
+_GENERIC_FAILURE_PATTERNS = frozenset(
+    {"repeated_invalid_skill_selection", "invalid_skill_selection"}
+)
+
+
+def _episode_has_specific_failure_patterns(compact_segments: List[Dict[str, Any]]) -> bool:
+    specific = {
+        "counter_pickup_unavailable",
+        "pot_state_blocks_put_onion",
+        "fill_soup_precondition_failed",
+        "productive_wait_for_supply",
+        "holding_soup_must_deliver",
+    }
+    return any(
+        (s.get("signals") or {}).get("pattern") in specific
+        for s in compact_segments
+        if s.get("segment_type") == "failure_segment"
+    )
+
+
 def generate_skill_nodes_from_segments(
     episode_meta: Dict[str, Any],
     compact_segments: List[Dict[str, Any]],
@@ -529,10 +696,13 @@ def generate_skill_nodes_from_segments(
     """Map candidate segment patterns to case-based skill memory nodes."""
     candidates: List[Dict[str, Any]] = []
     seen_suffixes: Set[str] = set()
+    skip_generic_failures = _episode_has_specific_failure_patterns(compact_segments)
 
     for seg in sorted(compact_segments, key=_segment_priority, reverse=True):
         pattern = (seg.get("signals") or {}).get("pattern")
         if not pattern or pattern not in SKILL_SPECS:
+            continue
+        if skip_generic_failures and pattern in _GENERIC_FAILURE_PATTERNS:
             continue
         spec = SKILL_SPECS[pattern]
         suffix = spec["node_id_suffix"]
@@ -557,17 +727,30 @@ def generate_skill_nodes_from_segments(
     failures = [s for s in compact_segments if s["segment_type"] == "failure_segment"]
     stagnation = [s for s in compact_segments if s["segment_type"] == "stagnation_segment"]
 
-    if failures and "recover_from_wrong_object_replanning" not in seen_suffixes:
+    has_specific_failure = skip_generic_failures
+    has_productive_wait = any(
+        (s.get("signals") or {}).get("pattern") == "productive_wait_for_supply"
+        for s in stagnation
+    )
+
+    if failures and not has_specific_failure and "recover_from_wrong_object_replanning" not in seen_suffixes:
         spec = SKILL_SPECS["repeated_invalid_skill_selection"]
         candidates.append(_build_node_from_spec(episode_meta, spec, segment=failures[0]))
         seen_suffixes.add(spec["node_id_suffix"])
 
-    if stagnation and "restart_soup_cycle_after_stuck" not in seen_suffixes:
-        seg = stagnation[0]
-        pattern = (seg.get("signals") or {}).get("pattern") or "no_progress_window"
-        spec = SKILL_SPECS.get(pattern) or SKILL_SPECS["no_progress_window"]
-        candidates.append(_build_node_from_spec(episode_meta, spec, segment=seg))
-        seen_suffixes.add(spec["node_id_suffix"])
+    has_counter_wait = any(
+        (s.get("signals") or {}).get("pattern") == "counter_pickup_unavailable"
+        for s in failures
+    )
+    if stagnation and not has_productive_wait and "restart_soup_cycle_after_stuck" not in seen_suffixes:
+        if has_counter_wait:
+            pass  # prefer wait_for_counter_supply + productive_wait from failure-driven relabel
+        else:
+            seg = stagnation[0]
+            pattern = (seg.get("signals") or {}).get("pattern") or "no_progress_window"
+            spec = SKILL_SPECS.get(pattern) or SKILL_SPECS["no_progress_window"]
+            candidates.append(_build_node_from_spec(episode_meta, spec, segment=seg))
+            seen_suffixes.add(spec["node_id_suffix"])
 
     return candidates[: MAX_NODES_PER_EPISODE * 2]
 
@@ -721,9 +904,18 @@ def extract_skill_nodes_from_episode(
     summary_path: str,
     raw_trace_path: Optional[str] = None,
     output_path: Optional[str] = None,
+    *,
+    extraction_mode: str = "llm",
+    gpt_model: str = "gpt-3.5-turbo",
+    api_sleep: float = 1.0,
+    api_error_sleep: float = 5.0,
 ) -> Dict[str, Any]:
     """
     Load episode logs, extract candidate segments, emit 1-3 case-based skill nodes.
+
+    Segment preparation is rule-based; skill node content is produced by the LLM
+    when extraction_mode is "llm" (default). Use extraction_mode="rule_based" only
+    for ablation / offline replay without API calls.
 
     Works with episode_summary.json alone; raw_trace.jsonl enriches reward/stagnation detection.
     """
@@ -738,15 +930,28 @@ def extract_skill_nodes_from_episode(
     episode_meta = build_episode_meta(summary)
     compact_segments = extract_candidate_segments(summary, raw_trace)
 
-    skill_nodes = generate_skill_nodes_from_segments(
-        episode_meta=episode_meta,
-        compact_segments=compact_segments,
-    )
-    skill_nodes = validate_and_normalize_nodes(skill_nodes)
+    llm_record: Optional[Dict[str, Any]] = None
+    if extraction_mode == "llm":
+        from .skill_llm_extractor import generate_skill_nodes_with_llm
+
+        skill_nodes, llm_record = generate_skill_nodes_with_llm(
+            episode_meta=episode_meta,
+            compact_segments=compact_segments,
+            model=gpt_model,
+            api_sleep=api_sleep,
+            api_error_sleep=api_error_sleep,
+        )
+    else:
+        skill_nodes = generate_skill_nodes_from_segments(
+            episode_meta=episode_meta,
+            compact_segments=compact_segments,
+        )
+        skill_nodes = validate_and_normalize_nodes(skill_nodes)
     skill_nodes = deduplicate_nodes(skill_nodes)
 
     result = {
         "episode_id": episode_meta.get("episode_id"),
+        "extraction_mode": extraction_mode,
         "metadata": {
             "layout": episode_meta.get("layout"),
             "p0_algo": episode_meta.get("p0_algo"),
@@ -756,6 +961,7 @@ def extract_skill_nodes_from_episode(
         },
         "candidate_segments": compact_segments,
         "skill_nodes": skill_nodes,
+        "llm_extraction": llm_record,
     }
 
     if output_path is None:
