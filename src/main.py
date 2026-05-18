@@ -35,7 +35,8 @@ from overcooked_ai_py.mdp.actions import Action
 from utils import NEW_LAYOUTS, OLD_LAYOUTS, make_agent
 from episode_logging.episode_recorder import EpisodeRecorder, write_experiment_manifest
 from episode_logging.manifest import episode_file_names
-from skill_graph.pipeline import update_experiment_skill_graph
+from skill_graph.pipeline import skill_graph_path, update_experiment_skill_graph
+from skill_graph.skill_edge_builder import build_skill_edges
 from skill_graph.skill_path import build_skill_node_config, resolve_skill_node_path
 
 
@@ -92,12 +93,21 @@ def main(variant):
             recorder = EpisodeRecorder(log_dir)
             print(f"[EpisodeRecorder] logging to {log_dir}")
 
-    skill_node_config = build_skill_node_config(variant, log_dir)
-    if skill_node_config.get("use_skill_node") or variant.get("skill_graph"):
+    skill_node_config = build_skill_node_config(
+        variant, log_dir, layout=layout, p0_algo=p0_algo, p1_algo=p1_algo,
+    )
+    if (
+        skill_node_config.get("use_skill_node")
+        or variant.get("skill_graph")
+        or variant.get("build_skill_edges", True)
+    ):
         print(
             f"[SkillGraph] extract={bool(variant.get('skill_graph'))} "
             f"mode={variant.get('skill_extraction_mode', 'llm')} | "
+            f"edges={bool(variant.get('build_skill_edges', True))} | "
             f"inject={bool(skill_node_config.get('use_skill_node'))} "
+            f"use_edges={bool(skill_node_config.get('use_skill_edges'))} "
+            f"domain={skill_node_config.get('skill_graph_domain_id')} "
             f"graph_mode={skill_node_config.get('skill_graph_mode')} "
             f"path={skill_node_config.get('resolved_skill_node_path')} "
             f"threshold={skill_node_config.get('skill_retrieval_threshold')}"
@@ -113,6 +123,10 @@ def main(variant):
             variant.get("skill_node_path"),
             log_dir,
             bool(variant.get("use_skill_node")),
+            layout=layout,
+            p0_algo=p0_algo,
+            p1_algo=p1_algo,
+            variant=variant,
         )
 
         agents_list = []
@@ -135,7 +149,10 @@ def main(variant):
                                    skill_node_path=episode_path_resolution.get("resolved_skill_node_path"),
                                    skill_retrieval_top_k=variant.get('skill_retrieval_top_k', 1),
                                    skill_retrieval_threshold=variant.get('skill_retrieval_threshold', 0.5),
-                                   skill_injection_mode=variant.get('skill_injection_mode', 'content_code_hint'),
+                                   skill_injection_mode=variant.get('skill_injection_mode', 'graph_context'),
+                                   use_skill_edges=variant.get('use_skill_edges', True),
+                                   skill_edge_expansion_hops=variant.get('skill_edge_expansion_hops', 1),
+                                   skill_edge_max_expanded=variant.get('skill_edge_max_expanded', 4),
                                    p0_algo=p0_algo,
                                    p1_algo=p1_algo,
                                    skill_log_dir=log_dir,
@@ -169,6 +186,7 @@ def main(variant):
                     "episode_id": ep_idx,
                     "resolved_skill_node_path": getattr(agent, "skill_node_path", None),
                     "loaded_skill_nodes_count": agent.loaded_skill_nodes_count,
+                    "loaded_skill_edges_count": getattr(agent, "loaded_skill_edges_count", 0),
                     "skill_graph_mode": getattr(agent, "skill_graph_mode", None),
                     "path_resolution": getattr(agent, "skill_path_resolution", None),
                 }
@@ -255,6 +273,10 @@ def main(variant):
                     log_dir=log_dir,
                     summary_path=summary_path,
                     raw_trace_path=trace_path,
+                    layout=layout,
+                    p0_algo=p0_algo,
+                    p1_algo=p1_algo,
+                    variant=variant,
                     extraction_mode=variant.get("skill_extraction_mode", "llm"),
                     gpt_model=variant.get("gpt_model", "gpt-3.5-turbo"),
                     api_sleep=variant.get("api_sleep", 1.0),
@@ -268,6 +290,40 @@ def main(variant):
                     f"[SkillGraph] episode {ep_idx}: {n_segments} segments, "
                     f"{n_nodes} nodes -> {nodes_path}; merged -> {graph_path}"
                 )
+            if (
+                log_dir
+                and variant.get("build_skill_edges", True)
+            ):
+                merged_graph_path = skill_graph_path(
+                    log_dir,
+                    layout=layout,
+                    p0_algo=p0_algo,
+                    p1_algo=p1_algo,
+                    variant=variant,
+                )
+                if os.path.isfile(merged_graph_path):
+                    try:
+                        edge_summary = build_skill_edges(
+                            merged_graph_path,
+                            use_llm=True,
+                            confidence_threshold=variant.get(
+                                "skill_edge_confidence_threshold", 0.6
+                            ),
+                            max_candidate_pairs=variant.get("skill_edge_max_candidate_pairs"),
+                            gpt_model=variant.get("gpt_model", "gpt-3.5-turbo"),
+                            api_sleep=variant.get("api_sleep", 1.0),
+                            api_error_sleep=variant.get("api_error_sleep", 5.0),
+                        )
+                        print(
+                            f"[SkillGraph] episode {ep_idx}: edges "
+                            f"{edge_summary.get('num_edges_saved')} saved "
+                            f"(+{edge_summary.get('num_edges_created')} new, "
+                            f"candidates={edge_summary.get('num_candidate_pairs')})"
+                        )
+                    except Exception as exc:
+                        print(
+                            f"[SkillGraph] episode {ep_idx}: edge build failed: {exc}"
+                        )
             ep_files = episode_file_names(ep_idx)
             ep_record = {
                 "episode_id": ep_idx,
@@ -332,7 +388,7 @@ if __name__ == '__main__':
     parser.add_argument('--episode', type=int, default=1, help='Number of episodes')
 
     # these parsers are only required when using ProAgent.
-    parser.add_argument('--gpt_model', type=str, default='gpt-5.1', choices=['text-davinci-003', 'gpt-3.5-turbo-16k', 'gpt-3.5-turbo-0301', 'gpt-3.5-turbo', 'gpt-4', 'gpt-4-0314', 'gpt-4o-mini', 'gpt-5.1'], help='GPT model for ProAgent')
+    parser.add_argument('--gpt_model', type=str, default='gpt-3.5-turbo', choices=['text-davinci-003', 'gpt-3.5-turbo-16k', 'gpt-3.5-turbo-0301', 'gpt-3.5-turbo', 'gpt-4', 'gpt-4-0314', 'gpt-4o-mini', 'gpt-5.1'], help='GPT model for ProAgent (default: gpt-3.5-turbo)')
     parser.add_argument('--prompt_level', '-pl', type=str, default='l2-ap', choices=['l1-p', 'l2-ap', 'l3-aip'], help="'l1-p': make plans directly without CoT; 'l2-ap': plans with analysis; 'l3-aip': plans with analysis and intention.")
     parser.add_argument('--belief_revision', '-br', type=boolean_argument, default=False, help='whether we use belief_revision or not')
     parser.add_argument('--retrival_method', type=str, default="recent_k", choices=['recent_k', 'bert_topk'], help='Use similarity-based(BERT, CLIP) retrieval or retrieve recent K history in dialog.')
@@ -372,9 +428,27 @@ if __name__ == '__main__':
     parser.add_argument(
         '--skill_injection_mode',
         type=str,
-        default='content_code_hint',
-        choices=['none', 'content_only', 'content_code_hint', 'random_node'],
-        help='Skill injection ablation mode',
+        default='graph_context',
+        choices=['none', 'content_only', 'content_code_hint', 'random_node', 'graph_context'],
+        help='Skill injection mode (default: graph_context = online graph-aware sections)',
+    )
+    parser.add_argument(
+        '--use_skill_edges',
+        type=boolean_argument,
+        default=True,
+        help='Use skill graph edges for online retrieval (default: on; online graph grows each episode)',
+    )
+    parser.add_argument(
+        '--skill_edge_expansion_hops',
+        type=int,
+        default=1,
+        help='Edge hops for graph-aware retrieval (default: 1)',
+    )
+    parser.add_argument(
+        '--skill_edge_max_expanded',
+        type=int,
+        default=4,
+        help='Max nodes injected in graph_context mode (default: 4)',
     )
     parser.add_argument(
         '--skill_extraction_mode',
@@ -382,6 +456,24 @@ if __name__ == '__main__':
         default='llm',
         choices=['llm', 'rule_based'],
         help='How to build skill nodes after each episode: llm (default) or rule_based ablation',
+    )
+    parser.add_argument(
+        '--build_skill_edges',
+        type=boolean_argument,
+        default=True,
+        help='After each episode, build/merge edges in skill_graph.json (default: on; False to ablate)',
+    )
+    parser.add_argument(
+        '--skill_edge_confidence_threshold',
+        type=float,
+        default=0.6,
+        help='Min confidence to save an edge when build_skill_edges is on (default: 0.6)',
+    )
+    parser.add_argument(
+        '--skill_edge_max_candidate_pairs',
+        type=int,
+        default=None,
+        help='Cap node pairs sent to edge LLM per episode (default: no cap)',
     )
 
 

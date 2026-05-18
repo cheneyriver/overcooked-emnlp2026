@@ -13,7 +13,9 @@ def load_skill_graph(path: str) -> Dict[str, Any]:
     with open(path, "r", encoding="utf-8") as f:
         data = json.load(f)
     data.setdefault("nodes", [])
+    data.setdefault("edges", [])
     data.setdefault("episodes", [])
+    data.setdefault("domain", {})
     return data
 
 

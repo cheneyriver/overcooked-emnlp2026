@@ -2,14 +2,43 @@
 
 import json
 import os
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple  # noqa: F401 used by skill_graph_path
 
+from .domain import (
+    ensure_graph_domain,
+    skill_graph_path_for_domain,
+)
 from .skill_extractor import extract_skill_nodes_from_episode
 from .skill_graph_store import load_skill_graph, merge_nodes, save_skill_graph
 
 
-def skill_graph_path(log_dir: str) -> str:
-    return os.path.join(log_dir, "skill_graph.json")
+def skill_graph_path(
+    log_dir: Optional[str] = None,
+    *,
+    layout: Optional[str] = None,
+    p0_algo: Optional[str] = None,
+    p1_algo: Optional[str] = None,
+    variant: Optional[dict] = None,
+) -> str:
+    """
+    Path to skill_graph.json for the current domain.
+
+    When layout + p0_algo + p1_algo are given, uses isolated persistent store:
+      experiments/skill_graph_domains/<layout>__<p0>__<p1>/skill_graph.json
+
+    Legacy fallback (no domain): log_dir/skill_graph.json
+    """
+    if layout and p0_algo and p1_algo:
+        return skill_graph_path_for_domain(
+            layout,
+            p0_algo,
+            p1_algo,
+            variant=variant,
+            log_dir=log_dir,
+        )
+    if log_dir:
+        return os.path.join(log_dir, "skill_graph.json")
+    raise ValueError("skill_graph_path requires (layout, p0_algo, p1_algo) or log_dir")
 
 
 def _skill_extraction_path(log_dir: str, episode_id: Any) -> str:
@@ -82,6 +111,10 @@ def update_experiment_skill_graph(
     summary_path: str,
     raw_trace_path: Optional[str] = None,
     *,
+    layout: Optional[str] = None,
+    p0_algo: Optional[str] = None,
+    p1_algo: Optional[str] = None,
+    variant: Optional[dict] = None,
     extraction_mode: str = "llm",
     gpt_model: str = "gpt-3.5-turbo",
     api_sleep: float = 1.0,
@@ -89,7 +122,10 @@ def update_experiment_skill_graph(
 ) -> Tuple[Dict[str, Any], str, str, Dict[str, Any]]:
     """
     Extract per-episode skill nodes, write skill_nodes_episode_XXX.json,
-    episode_XXX_skill_extraction.json, and merge into log_dir/skill_graph.json.
+    episode_XXX_skill_extraction.json, and merge into the domain skill_graph.json.
+
+    Graph is isolated per (layout, p0_algo, p1_algo); different layout or opponent
+    uses a separate file under experiments/skill_graph_domains/.
 
     Returns (extraction_result, per_episode_nodes_path, merged_graph_path, extraction_record).
     """
@@ -107,8 +143,24 @@ def update_experiment_skill_graph(
         f"skill_nodes_episode_{int(eid) if eid is not None else 0:03d}.json",
     )
 
-    graph_path = skill_graph_path(log_dir)
+    meta = result.get("metadata") or {}
+    lay = layout or meta.get("layout")
+    p0 = p0_algo or meta.get("p0_algo")
+    p1 = p1_algo or meta.get("p1_algo")
+    if not (lay and p0 and p1):
+        raise ValueError(
+            "update_experiment_skill_graph requires layout, p0_algo, p1_algo "
+            "(or metadata in extraction result)"
+        )
+    graph_path = skill_graph_path(
+        log_dir,
+        layout=lay,
+        p0_algo=p0,
+        p1_algo=p1,
+        variant=variant,
+    )
     graph = load_skill_graph(graph_path)
+    graph = ensure_graph_domain(graph, lay, p0, p1)
     graph = merge_nodes(graph, result.get("skill_nodes") or [], episode_id=eid)
     save_skill_graph(graph_path, graph)
 

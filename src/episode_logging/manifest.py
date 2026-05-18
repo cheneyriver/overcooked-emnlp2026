@@ -111,7 +111,16 @@ def build_skill_node_config_manifest(skill_node_config: Optional[Dict[str, Any]]
         "skill_retrieval_threshold": skill_node_config.get("skill_retrieval_threshold"),
         "skill_retrieval_top_k": skill_node_config.get("skill_retrieval_top_k"),
         "skill_graph_mode": skill_node_config.get("skill_graph_mode"),
+        "build_skill_edges": skill_node_config.get("build_skill_edges"),
+        "skill_edge_confidence_threshold": skill_node_config.get(
+            "skill_edge_confidence_threshold"
+        ),
+        "use_skill_edges": skill_node_config.get("use_skill_edges"),
+        "skill_edge_expansion_hops": skill_node_config.get("skill_edge_expansion_hops"),
+        "skill_edge_max_expanded": skill_node_config.get("skill_edge_max_expanded"),
         "extraction_skill_graph_path": skill_node_config.get("extraction_skill_graph_path"),
+        "skill_graph_domain_id": skill_node_config.get("skill_graph_domain_id"),
+        "skill_graph_domain": skill_node_config.get("skill_graph_domain"),
     }
 
 

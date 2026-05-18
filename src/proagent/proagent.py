@@ -108,12 +108,15 @@ class ProMediumLevelAgent(ProAgent):
 			skill_node_path=None,
 			skill_retrieval_top_k=1,
 			skill_retrieval_threshold=0.5,
-			skill_injection_mode="content_code_hint",
+			skill_injection_mode="graph_context",
 			p0_algo=None,
 			p1_algo=None,
 			skill_log_dir=None,
 			skill_path_resolution=None,
 			skill_graph_mode=None,
+			use_skill_edges=True,
+			skill_edge_expansion_hops=1,
+			skill_edge_max_expanded=4,
 	):
 		super().__init__(model=model)
 
@@ -143,11 +146,16 @@ class ProMediumLevelAgent(ProAgent):
 		self.skill_retrieval_top_k = int(skill_retrieval_top_k)
 		self.skill_retrieval_threshold = float(skill_retrieval_threshold)
 		self.skill_injection_mode = skill_injection_mode or "content_code_hint"
+		self.use_skill_edges = bool(use_skill_edges)
+		self.skill_edge_expansion_hops = int(skill_edge_expansion_hops)
+		self.skill_edge_max_expanded = int(skill_edge_max_expanded)
 		_p0 = p0_algo or "unknown"
 		_p1 = p1_algo or "unknown"
 		self.skill_agent_pair = f"{_p0}-{_p1}"
+		self._skill_graph_cache = {"nodes": [], "edges": [], "episodes": []}
 		self._skill_nodes_cache = []
 		self.loaded_skill_nodes_count = 0
+		self.loaded_skill_edges_count = 0
 		self._skill_last_delivery_timestep = None
 		self._skill_last_failure_reason = None
 		self._skill_episode_id = None
@@ -183,11 +191,13 @@ class ProMediumLevelAgent(ProAgent):
 
 	def _reload_skill_nodes(self):
 		from skill_graph.skill_path import resolve_skill_node_path
-		from skill_graph.skill_retriever import load_skill_nodes
+		from skill_graph.skill_retriever import load_skill_graph_from_path
 
 		if not self.use_skill_node:
+			self._skill_graph_cache = {"nodes": [], "edges": [], "episodes": []}
 			self._skill_nodes_cache = []
 			self.loaded_skill_nodes_count = 0
+			self.loaded_skill_edges_count = 0
 			return
 
 		if self.skill_path_resolution:
@@ -203,20 +213,25 @@ class ProMediumLevelAgent(ProAgent):
 
 		path = resolution.get("resolved_skill_node_path")
 		if path and os.path.isfile(path):
-			self._skill_nodes_cache = load_skill_nodes(path)
+			try:
+				self._skill_graph_cache = load_skill_graph_from_path(path)
+			except Exception:
+				self._skill_graph_cache = {"nodes": [], "edges": [], "episodes": []}
 		else:
-			self._skill_nodes_cache = []
+			self._skill_graph_cache = {"nodes": [], "edges": [], "episodes": []}
+		self._skill_nodes_cache = list(self._skill_graph_cache.get("nodes") or [])
 		self.loaded_skill_nodes_count = len(self._skill_nodes_cache)
+		self.loaded_skill_edges_count = len(self._skill_graph_cache.get("edges") or [])
 
 		ep = self._skill_episode_id
 		ep_tag = f"episode {ep}" if ep is not None else "episode ?"
 		print(
 			f"[SkillNode] {ep_tag} reload: path={path!r} "
 			f"exists={resolution.get('path_exists')} "
-			f"loaded={self.loaded_skill_nodes_count} "
+			f"loaded={self.loaded_skill_nodes_count} edges={self.loaded_skill_edges_count} "
 			f"fallback={resolution.get('fallback_used')} "
 			f"reason={resolution.get('reason')} "
-			f"mode={self.skill_graph_mode}"
+			f"mode={self.skill_graph_mode} use_edges={self.use_skill_edges}"
 		)
 
 
@@ -843,19 +858,32 @@ class ProMediumLevelAgent(ProAgent):
 				"reason": "disabled",
 			}
 		from skill_graph.skill_injector import run_skill_retrieval_and_injection
-		return run_skill_retrieval_and_injection(
-			self,
-			state,
-			enabled=True,
-			skill_nodes=self._skill_nodes_cache or [],
-			injection_mode=self.skill_injection_mode,
-			top_k=self.skill_retrieval_top_k,
-			threshold=self.skill_retrieval_threshold,
-			layout=self.layout,
-			agent_pair=self.skill_agent_pair,
-			path_resolution=self.skill_path_resolution,
-			loaded_skill_nodes_count=self.loaded_skill_nodes_count,
-		)
+		try:
+			return run_skill_retrieval_and_injection(
+				self,
+				state,
+				enabled=True,
+				skill_nodes=self._skill_nodes_cache or [],
+				skill_graph=self._skill_graph_cache,
+				injection_mode=self.skill_injection_mode,
+				top_k=self.skill_retrieval_top_k,
+				threshold=self.skill_retrieval_threshold,
+				layout=self.layout,
+				agent_pair=self.skill_agent_pair,
+				path_resolution=self.skill_path_resolution,
+				loaded_skill_nodes_count=self.loaded_skill_nodes_count,
+				use_skill_edges=self.use_skill_edges,
+				edge_hops=self.skill_edge_expansion_hops,
+				max_expanded=self.skill_edge_max_expanded,
+			)
+		except Exception as exc:
+			return "", {
+				"enabled": True,
+				"injected": False,
+				"reason": "skill_injection_error",
+				"fallback_reason": str(exc),
+				"graph_aware": False,
+			}
 
 
 	##################

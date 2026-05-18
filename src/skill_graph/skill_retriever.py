@@ -1,4 +1,4 @@
-"""Rule-based retrieval of case-based skill memory nodes for Planner injection."""
+"""Rule-based and graph-aware retrieval of case-based skill memory nodes for Planner injection."""
 
 import json
 import os
@@ -614,4 +614,591 @@ def build_recent_info_from_agent(agent: Any, state: Any) -> Dict[str, Any]:
         "last_failure_reason_normalized": normalize_failure_reason(raw_reason),
         "steps_since_reward": steps_since_reward,
         "layout": getattr(agent, "layout", None),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Graph-aware retrieval (edges participate in online Planner injection)
+# ---------------------------------------------------------------------------
+
+DEFAULT_RELATION_WEIGHTS: Dict[str, float] = {
+    "improves": 0.35,
+    "prerequisite": 0.30,
+    "co_occurs_with": 0.15,
+}
+
+DEFAULT_DIRECTION_WEIGHTS: Dict[str, float] = {
+    "prerequisite_incoming": 1.0,
+    "prerequisite_outgoing": 0.85,
+    "improves_incoming": 1.0,
+    "improves_outgoing": 0.5,
+    "co_occurs_with": 0.7,
+    "seed": 1.0,
+}
+
+ROLE_PRIORITY = ("current", "prerequisite", "recovery", "complementary")
+
+
+def load_skill_graph_from_path(path: Optional[str]) -> Dict[str, Any]:
+    """Load full skill graph dict; tolerates missing file and legacy schemas."""
+    if not path or not os.path.isfile(path):
+        return {"nodes": [], "edges": [], "episodes": []}
+    try:
+        from .skill_graph_store import load_skill_graph
+
+        graph = load_skill_graph(path)
+    except Exception:
+        return {"nodes": [], "edges": [], "episodes": []}
+    graph.setdefault("nodes", [])
+    graph.setdefault("edges", [])
+    graph.setdefault("episodes", [])
+    return graph
+
+
+def build_node_index(nodes: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    index: Dict[str, Dict[str, Any]] = {}
+    for node in nodes or []:
+        if not isinstance(node, dict):
+            continue
+        nid = node.get("node_id")
+        if nid:
+            index[str(nid)] = node
+    return index
+
+
+def _edge_relation(edge: Dict[str, Any]) -> str:
+    return str(edge.get("edge_type") or edge.get("relation_type") or "").strip()
+
+
+def build_edge_adjacency(
+    edges: Optional[List[Dict[str, Any]]],
+) -> Dict[str, Any]:
+    """Build outgoing/incoming adjacency lists keyed by node_id."""
+    outgoing: Dict[str, List[Dict[str, Any]]] = {}
+    incoming: Dict[str, List[Dict[str, Any]]] = {}
+    edges_by_id: Dict[str, Dict[str, Any]] = {}
+
+    for edge in edges or []:
+        if not isinstance(edge, dict):
+            continue
+        relation = _edge_relation(edge)
+        if relation not in DEFAULT_RELATION_WEIGHTS:
+            continue
+        source = edge.get("source")
+        target = edge.get("target")
+        if not source or not target or source == target:
+            continue
+        source, target = str(source), str(target)
+        eid = edge.get("edge_id") or f"edge__{source}__{relation}__{target}"
+        normalized = {**edge, "edge_id": eid, "edge_type": relation}
+        edges_by_id[eid] = normalized
+        outgoing.setdefault(source, []).append(normalized)
+        incoming.setdefault(target, []).append(normalized)
+
+    return {
+        "outgoing": outgoing,
+        "incoming": incoming,
+        "edges_by_id": edges_by_id,
+        "edge_count": len(edges_by_id),
+    }
+
+
+def is_stuck_or_failure_state(
+    current_context: Dict[str, Any],
+    recent_info: Optional[Dict[str, Any]] = None,
+    current_keywords: Optional[List[str]] = None,
+) -> bool:
+    recent = recent_info or {}
+    kws = {str(k).lower() for k in (current_keywords or [])}
+    if int(recent.get("recent_validation_failures") or 0) >= 2:
+        return True
+    if current_context.get("self_status") == "holding_wrong_object":
+        return True
+    if current_context.get("team_phase") in (
+        "role_switch_or_replanning",
+        "low_progress_or_stagnation",
+    ):
+        return True
+    if current_context.get("progress_status") in (
+        "low_progress_with_repeated_precondition_failure",
+        "long_no_progress_after_delivery",
+    ):
+        return True
+    if "long_no_progress" in kws or "stuck" in kws or "precondition_failure" in kws:
+        return True
+    return False
+
+
+def is_failure_like_node(node: Dict[str, Any]) -> bool:
+    nid = (node.get("node_id") or "").lower()
+    ctx = node.get("context") or {}
+    prog = str(ctx.get("progress_status") or "").lower()
+    if any(tok in nid for tok in ("stuck", "restart", "failure", "precondition", "recover")):
+        return True
+    if any(tok in prog for tok in ("low_progress", "long_no_progress", "failure")):
+        return True
+    if ctx.get("team_phase") == "low_progress_or_stagnation":
+        return True
+    return False
+
+
+def code_hints_should_be_conditional(
+    node: Dict[str, Any],
+    current_context: Dict[str, Any],
+) -> bool:
+    if should_suppress_node(node, current_context):
+        return True
+    hints_blob = " ".join(node.get("code_hint") or []).lower()
+    self_status = current_context.get("self_status")
+    supply = current_context.get("counter_supply") or {}
+    if supply.get("no_onion_on_counter") and self_status == "holding_nothing":
+        if "pickup_onion" in hints_blob:
+            return True
+    if supply.get("no_dish_on_counter") and "pickup_dish" in hints_blob:
+        return True
+    if self_status == "holding_soup" and "pickup_onion" in hints_blob:
+        return True
+    return False
+
+
+def _harmful_penalty(node: Dict[str, Any], current_context: Dict[str, Any]) -> float:
+    if should_suppress_node(node, current_context):
+        return 1.0
+    if not _node_context_compatible(current_context, node):
+        return 0.8
+    return 0.0
+
+
+def _trigger_bonus_for_node(node: Dict[str, Any], retrieval_reason: str) -> float:
+    if retrieval_reason.startswith("trigger_"):
+        return 0.15
+    return 0.0
+
+
+def _compute_edge_bonus(
+    *,
+    edge: Dict[str, Any],
+    relation: str,
+    direction_key: str,
+    state_gate: float,
+    relation_weights: Dict[str, float],
+    direction_weights: Dict[str, float],
+) -> float:
+    conf = float(edge.get("confidence", 0.5))
+    rw = relation_weights.get(relation, 0.1)
+    dw = direction_weights.get(direction_key, 0.5)
+    return conf * rw * dw * max(0.0, min(1.0, state_gate))
+
+
+def _expand_candidates_from_seed(
+    seed_node: Dict[str, Any],
+    seed_score: float,
+    adjacency: Dict[str, Any],
+    node_index: Dict[str, Dict[str, Any]],
+    current_context: Dict[str, Any],
+    current_keywords: List[str],
+    recent_info: Optional[Dict[str, Any]],
+    *,
+    failure_state: bool,
+    relation_weights: Dict[str, float],
+    direction_weights: Dict[str, float],
+) -> List[Dict[str, Any]]:
+    seed_id = seed_node.get("node_id")
+    if not seed_id:
+        return []
+
+    candidates: List[Dict[str, Any]] = []
+    seen: Set[str] = set()
+
+    def _add(
+        node: Dict[str, Any],
+        *,
+        base_score: float,
+        role: str,
+        edge: Optional[Dict[str, Any]],
+        relation: str,
+        direction_key: str,
+        why: str,
+        state_gate: float = 1.0,
+    ) -> None:
+        nid = node.get("node_id")
+        if not nid or nid in seen:
+            return
+        if should_suppress_node(node, current_context):
+            return
+        if not _node_context_compatible(current_context, node):
+            return
+        seen.add(nid)
+        edge_bonus = 0.0
+        if edge is not None:
+            edge_bonus = _compute_edge_bonus(
+                edge=edge,
+                relation=relation,
+                direction_key=direction_key,
+                state_gate=state_gate,
+                relation_weights=relation_weights,
+                direction_weights=direction_weights,
+            )
+        context_bonus = score_skill_node(current_context, current_keywords, node) * 0.1
+        penalty = _harmful_penalty(node, current_context)
+        final_score = base_score + edge_bonus + context_bonus - penalty
+        if final_score <= 0:
+            return
+        candidates.append(
+            {
+                "node": node,
+                "node_id": nid,
+                "role": role,
+                "base_score": round(base_score, 4),
+                "edge_bonus": round(edge_bonus, 4),
+                "context_bonus": round(context_bonus, 4),
+                "harmful_penalty": round(penalty, 4),
+                "final_score": round(final_score, 4),
+                "edge_id": edge.get("edge_id") if edge else None,
+                "relation_type": relation if edge else "seed",
+                "confidence": float(edge.get("confidence", 0)) if edge else None,
+                "direction": direction_key,
+                "why_selected": why,
+                "used_edge": edge,
+            }
+        )
+
+    _add(
+        seed_node,
+        base_score=seed_score,
+        role="current",
+        edge=None,
+        relation="seed",
+        direction_key="seed",
+        why="Primary seed match for the current situation.",
+    )
+
+    outgoing = adjacency.get("outgoing") or {}
+    incoming = adjacency.get("incoming") or {}
+
+    for edge in incoming.get(seed_id, []):
+        relation = _edge_relation(edge)
+        other_id = edge.get("source")
+        other = node_index.get(other_id) if other_id else None
+        if not other:
+            continue
+        other_base = score_skill_node(current_context, current_keywords, other)
+        if relation == "prerequisite":
+            _add(
+                other,
+                base_score=max(other_base, seed_score * 0.5),
+                role="prerequisite",
+                edge=edge,
+                relation=relation,
+                direction_key="prerequisite_incoming",
+                why=(
+                    f"Prerequisite for {seed_id}: complete {other_id} before applying "
+                    f"the current matched skill."
+                ),
+            )
+        elif relation == "improves":
+            if failure_state or is_failure_like_node(seed_node):
+                boost = 0.2 if failure_state else 0.1
+                _add(
+                    other,
+                    base_score=max(other_base, seed_score * 0.6) + boost,
+                    role="recovery",
+                    edge=edge,
+                    relation=relation,
+                    direction_key="improves_incoming",
+                    why=(
+                        f"Recovery skill: {other_id} improves failure/stagnation "
+                        f"related to {seed_id}."
+                    ),
+                    state_gate=1.0 if failure_state else 0.75,
+                )
+        elif relation == "co_occurs_with":
+            gate = score_skill_node(current_context, current_keywords, other)
+            if gate < 0.25:
+                continue
+            _add(
+                other,
+                base_score=other_base * 0.6,
+                role="complementary",
+                edge=edge,
+                relation=relation,
+                direction_key="co_occurs_with",
+                why=f"Complementary skill often co-occurs with {seed_id}.",
+                state_gate=gate,
+            )
+
+    for edge in outgoing.get(seed_id, []):
+        relation = _edge_relation(edge)
+        other_id = edge.get("target")
+        other = node_index.get(other_id) if other_id else None
+        if not other:
+            continue
+        other_base = score_skill_node(current_context, current_keywords, other)
+        target_gate = other_base
+        if relation == "prerequisite":
+            if target_gate < 0.35:
+                continue
+            _add(
+                other,
+                base_score=other_base,
+                role="complementary",
+                edge=edge,
+                relation=relation,
+                direction_key="prerequisite_outgoing",
+                why=f"Next-step skill after {seed_id} when state matches {other_id}.",
+                state_gate=target_gate,
+            )
+        elif relation == "co_occurs_with":
+            if target_gate < 0.25:
+                continue
+            _add(
+                other,
+                base_score=other_base * 0.5,
+                role="complementary",
+                edge=edge,
+                relation=relation,
+                direction_key="co_occurs_with",
+                why=f"Low-priority complementary skill linked from {seed_id}.",
+                state_gate=target_gate,
+            )
+
+    return candidates
+
+
+def _select_graph_nodes(
+    all_candidates: List[Dict[str, Any]],
+    *,
+    max_nodes: int = 4,
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    if not all_candidates:
+        return [], []
+    by_role: Dict[str, List[Dict[str, Any]]] = {r: [] for r in ROLE_PRIORITY}
+    for c in sorted(all_candidates, key=lambda x: x["final_score"], reverse=True):
+        by_role.setdefault(c["role"], []).append(c)
+    selected: List[Dict[str, Any]] = []
+    used_ids: Set[str] = set()
+    filtered: List[Dict[str, Any]] = []
+    for role in ROLE_PRIORITY:
+        for cand in by_role.get(role, []):
+            nid = cand["node_id"]
+            if nid in used_ids:
+                filtered.append({**cand, "filtered_reason": "duplicate_node_id"})
+                continue
+            selected.append(cand)
+            used_ids.add(nid)
+            break
+        if len(selected) >= max_nodes:
+            break
+    if len(selected) < max_nodes:
+        remaining = sorted(
+            [c for c in all_candidates if c["node_id"] not in used_ids],
+            key=lambda x: x["final_score"],
+            reverse=True,
+        )
+        for cand in remaining:
+            if len(selected) >= max_nodes:
+                filtered.append({**cand, "filtered_reason": "max_nodes_cap"})
+                continue
+            selected.append(cand)
+            used_ids.add(cand["node_id"])
+    for cand in all_candidates:
+        if cand["node_id"] not in used_ids and cand not in selected:
+            filtered.append({**cand, "filtered_reason": "not_selected"})
+    selected.sort(
+        key=lambda c: (
+            ROLE_PRIORITY.index(c["role"]) if c["role"] in ROLE_PRIORITY else 99,
+            -c["final_score"],
+        )
+    )
+    return selected[:max_nodes], filtered
+
+
+def _serialize_candidate(c: Dict[str, Any]) -> Dict[str, Any]:
+    edge = c.get("used_edge")
+    return {
+        "node_id": c.get("node_id"),
+        "role": c.get("role"),
+        "base_score": c.get("base_score"),
+        "edge_bonus": c.get("edge_bonus"),
+        "context_bonus": c.get("context_bonus"),
+        "harmful_penalty": c.get("harmful_penalty"),
+        "final_score": c.get("final_score"),
+        "relation_type": c.get("relation_type"),
+        "confidence": c.get("confidence"),
+        "edge_id": c.get("edge_id"),
+        "direction": c.get("direction"),
+        "why_selected": c.get("why_selected"),
+        "filtered_reason": c.get("filtered_reason"),
+        "used_edge": (
+            {
+                "edge_id": edge.get("edge_id"),
+                "source": edge.get("source"),
+                "target": edge.get("target"),
+                "edge_type": _edge_relation(edge),
+                "confidence": edge.get("confidence"),
+            }
+            if edge
+            else None
+        ),
+    }
+
+
+def retrieve_graph_skills(
+    graph: Dict[str, Any],
+    current_context: Dict[str, Any],
+    current_keywords: List[str],
+    *,
+    recent_info: Optional[Dict[str, Any]] = None,
+    top_k_seed: int = 1,
+    max_expanded: int = 4,
+    use_edges: bool = True,
+    edge_hops: int = 1,
+    threshold: float = 0.5,
+    trigger_first: bool = True,
+    relation_weights: Optional[Dict[str, float]] = None,
+    direction_weights: Optional[Dict[str, float]] = None,
+) -> Dict[str, Any]:
+    """Seed retrieval -> 1-hop edge expansion -> rerank -> select."""
+    rw = dict(DEFAULT_RELATION_WEIGHTS)
+    if relation_weights:
+        rw.update(relation_weights)
+    dw = dict(DEFAULT_DIRECTION_WEIGHTS)
+    if direction_weights:
+        dw.update(direction_weights)
+
+    nodes = list(graph.get("nodes") or [])
+    edges = list(graph.get("edges") or [])
+    node_index = build_node_index(nodes)
+    hops = max(0, int(edge_hops))
+
+    empty_result: Dict[str, Any] = {
+        "graph_aware": False,
+        "seed_nodes": [],
+        "expanded_nodes": [],
+        "selected_nodes": [],
+        "used_edges": [],
+        "debug": {},
+        "reason": "below_threshold",
+        "fallback_reason": None,
+    }
+    if not nodes:
+        empty_result["reason"] = "no_nodes"
+        return empty_result
+
+    failure_state = is_stuck_or_failure_state(
+        current_context, recent_info, current_keywords
+    )
+
+    seed_hits: List[Tuple[Dict[str, Any], float]] = []
+    retrieval_reason = "below_threshold"
+    if trigger_first:
+        triggered = match_situational_triggers(current_context, recent_info, nodes)
+        if triggered:
+            node, score, tag = triggered
+            seed_hits = [(node, float(score))]
+            retrieval_reason = tag
+    if not seed_hits:
+        seed_hits, retrieval_reason = retrieve_skill_node(
+            current_context,
+            current_keywords,
+            nodes,
+            top_k=max(1, top_k_seed),
+            threshold=threshold,
+            fallback_best_below_threshold=False,
+            recent_info=recent_info,
+            trigger_first=False,
+        )
+    if not seed_hits:
+        empty_result["reason"] = retrieval_reason
+        empty_result["debug"] = {"failure_state": failure_state}
+        return empty_result
+
+    seed_nodes_log = [
+        {"node_id": n.get("node_id"), "base_score": round(float(s), 4), "retrieval_reason": retrieval_reason}
+        for n, s in seed_hits
+    ]
+
+    if not use_edges or not edges or hops < 1:
+        best_node, best_score = seed_hits[0]
+        selected = [
+            {
+                "node": best_node,
+                "node_id": best_node.get("node_id"),
+                "role": "current",
+                "base_score": round(float(best_score), 4),
+                "edge_bonus": 0.0,
+                "context_bonus": 0.0,
+                "harmful_penalty": 0.0,
+                "final_score": round(float(best_score), 4),
+                "edge_id": None,
+                "relation_type": "seed",
+                "confidence": None,
+                "direction": "seed",
+                "why_selected": "Node-only seed retrieval (edges disabled or empty).",
+                "used_edge": None,
+            }
+        ]
+        fb = "no_edges" if not edges else "use_edges_disabled"
+        return {
+            "graph_aware": False,
+            "seed_nodes": seed_nodes_log,
+            "expanded_nodes": [],
+            "selected_nodes": [_serialize_candidate(c) for c in selected],
+            "selected_node_objects": selected,
+            "used_edges": [],
+            "debug": {"failure_state": failure_state, "edge_count": len(edges)},
+            "reason": retrieval_reason,
+            "fallback_reason": fb if not use_edges or not edges else None,
+        }
+
+    adjacency = build_edge_adjacency(edges)
+    all_candidates: List[Dict[str, Any]] = []
+    expanded_debug: List[Dict[str, Any]] = []
+    for seed_node, seed_score in seed_hits[: max(1, top_k_seed)]:
+        trigger_bonus = _trigger_bonus_for_node(seed_node, retrieval_reason)
+        expanded = _expand_candidates_from_seed(
+            seed_node,
+            float(seed_score) + trigger_bonus,
+            adjacency,
+            node_index,
+            current_context,
+            current_keywords,
+            recent_info,
+            failure_state=failure_state,
+            relation_weights=rw,
+            direction_weights=dw,
+        )
+        expanded_debug.extend(_serialize_candidate(c) for c in expanded)
+        all_candidates.extend(expanded)
+
+    selected, filtered = _select_graph_nodes(all_candidates, max_nodes=max(1, max_expanded))
+    used_edges = []
+    for c in selected:
+        edge = c.get("used_edge")
+        if edge:
+            used_edges.append(
+                {
+                    "edge_id": edge.get("edge_id"),
+                    "source": edge.get("source"),
+                    "target": edge.get("target"),
+                    "relation_type": _edge_relation(edge),
+                    "confidence": edge.get("confidence"),
+                }
+            )
+
+    return {
+        "graph_aware": True,
+        "seed_nodes": seed_nodes_log,
+        "expanded_nodes": expanded_debug,
+        "selected_nodes": [_serialize_candidate(c) for c in selected],
+        "selected_node_objects": selected,
+        "used_edges": used_edges,
+        "debug": {
+            "failure_state": failure_state,
+            "edge_count": adjacency.get("edge_count", 0),
+            "candidate_count": len(all_candidates),
+            "filtered": [_serialize_candidate(c) for c in filtered[:20]],
+        },
+        "reason": retrieval_reason if retrieval_reason.startswith("trigger_") else "graph_injected",
+        "fallback_reason": None,
     }
