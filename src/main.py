@@ -37,7 +37,28 @@ from episode_logging.episode_recorder import EpisodeRecorder, write_experiment_m
 from episode_logging.manifest import episode_file_names
 from skill_graph.pipeline import skill_graph_path, update_experiment_skill_graph
 from skill_graph.skill_edge_builder import build_skill_edges
+from skill_graph.export_skill_graph_timeline import (
+    export_skill_graph_timeline,
+    save_episode_graph_snapshot,
+)
 from skill_graph.skill_path import build_skill_node_config, resolve_skill_node_path
+def print_experiment_mode(variant, p0_algo, p1_algo, layout: str):
+    """One-line summary of engineering mode (prompt level, skill graph, lite mode)."""
+    skill_on = bool(variant.get("use_skill_node")) or bool(variant.get("skill_graph"))
+    dual = p0_algo == "ProAgent" and p1_algo == "ProAgent"
+    use_layout = bool(variant.get("use_layout_functions")) and dual
+    lite_on = bool(variant.get("lite_scoring"))
+    parts = [
+        f"prompt={variant.get('prompt_level')}",
+        f"belief_revision={variant.get('belief_revision')}",
+        f"skill_graph={'on' if skill_on else 'OFF'}",
+        f"skill_inject={variant.get('skill_injection_mode', 'none')}",
+        f"layout_functions={'on' if use_layout else 'OFF'}",
+        f"lite_scoring={'on' if lite_on else 'OFF'}",
+    ]
+    if lite_on and skill_on:
+        parts.append("lite+skill_graph=both_on")
+    print("[Experiment] " + " | ".join(parts))
 
 
 def resolve_log_dir(variant, layout, horizon, p0_algo, p1_algo, num_episodes):
@@ -77,7 +98,18 @@ def main(variant):
     
     p0_algo = variant['p0']
     p1_algo = variant['p1']
+    dual_proagent = p0_algo == "ProAgent" and p1_algo == "ProAgent"
+    use_layout_functions = (
+        bool(variant.get("use_layout_functions", True))
+        and dual_proagent
+    )
     print(f"\n===P0 agent: {p0_algo} | P1 agent: {p1_algo}===\n")
+    print_experiment_mode(variant, p0_algo, p1_algo, layout)
+    if variant.get("belief_revision") and variant.get("prompt_level") != "l3-aip":
+        print(
+            "[Warning] belief_revision only affects Planner when --prompt_level l3-aip "
+            f"(current: {variant.get('prompt_level')})"
+        )
 
     gpt_model = variant.get('gpt_model')
     prompt_level = variant.get('prompt_level')
@@ -99,12 +131,12 @@ def main(variant):
     if (
         skill_node_config.get("use_skill_node")
         or variant.get("skill_graph")
-        or variant.get("build_skill_edges", True)
+        or variant.get("build_skill_edges", False)
     ):
         print(
             f"[SkillGraph] extract={bool(variant.get('skill_graph'))} "
             f"mode={variant.get('skill_extraction_mode', 'llm')} | "
-            f"edges={bool(variant.get('build_skill_edges', True))} | "
+            f"edges={bool(variant.get('build_skill_edges', False))} | "
             f"inject={bool(skill_node_config.get('use_skill_node'))} "
             f"use_edges={bool(skill_node_config.get('use_skill_edges'))} "
             f"domain={skill_node_config.get('skill_graph_domain_id')} "
@@ -129,51 +161,77 @@ def main(variant):
             variant=variant,
         )
 
+        lite_dual_proagent = (
+            bool(variant.get("lite_scoring"))
+            and p0_algo == "ProAgent"
+            and p1_algo == "ProAgent"
+        )
         agents_list = []
-        for alg in [p0_algo, p1_algo]:
+        for player_idx, alg in enumerate([p0_algo, p1_algo]):
             if alg == "ProAgent":
-                assert variant['gpt_model']!=None, print(f'you should choose a gpt model')
+                assert variant['gpt_model'] is not None, "you should choose a gpt model"
                 print(f"\n----Use {variant['gpt_model']}----\n")
-                gpt_model = variant['gpt_model']
-                retrival_method = variant['retrival_method']
-                K = variant['K']
-                prompt_level = variant['prompt_level']
-                belief_revision = variant['belief_revision']
-                agent = make_agent(alg, mdp, layout, model=gpt_model, 
-                                   prompt_level=prompt_level, 
-                                   belief_revision=belief_revision, 
-                                   retrival_method=retrival_method, K=K,
-                                   api_sleep=variant['api_sleep'],
-                                   api_error_sleep=variant['api_error_sleep'],
-                                   use_skill_node=variant.get('use_skill_node', True),
-                                   skill_node_path=episode_path_resolution.get("resolved_skill_node_path"),
-                                   skill_retrieval_top_k=variant.get('skill_retrieval_top_k', 1),
-                                   skill_retrieval_threshold=variant.get('skill_retrieval_threshold', 0.5),
-                                   skill_injection_mode=variant.get('skill_injection_mode', 'graph_context'),
-                                   use_skill_edges=variant.get('use_skill_edges', True),
-                                   skill_edge_expansion_hops=variant.get('skill_edge_expansion_hops', 1),
-                                   skill_edge_max_expanded=variant.get('skill_edge_max_expanded', 4),
-                                   p0_algo=p0_algo,
-                                   p1_algo=p1_algo,
-                                   skill_log_dir=log_dir,
-                                   skill_path_resolution=episode_path_resolution,
-                                   skill_graph_mode=skill_node_config.get("skill_graph_mode"))
+                agent = make_agent(
+                    alg, mdp, layout, model=variant['gpt_model'],
+                    prompt_level=variant['prompt_level'],
+                    belief_revision=variant['belief_revision'],
+                    retrival_method=variant['retrival_method'], K=variant['K'],
+                    api_sleep=variant['api_sleep'],
+                    api_error_sleep=variant['api_error_sleep'],
+                    agent_index=player_idx,
+                    use_layout_functions=use_layout_functions,
+                    use_skill_node=variant.get('use_skill_node', False),
+                    skill_node_path=episode_path_resolution.get("resolved_skill_node_path"),
+                    skill_retrieval_top_k=variant.get('skill_retrieval_top_k', 1),
+                    skill_retrieval_threshold=variant.get('skill_retrieval_threshold', 0.5),
+                    skill_injection_mode=variant.get('skill_injection_mode', 'none'),
+                    use_skill_edges=variant.get('use_skill_edges', False),
+                    skill_edge_expansion_hops=variant.get('skill_edge_expansion_hops', 1),
+                    skill_edge_max_expanded=variant.get('skill_edge_max_expanded', 4),
+                    p0_algo=p0_algo,
+                    p1_algo=p1_algo,
+                    skill_log_dir=log_dir,
+                    skill_path_resolution=episode_path_resolution,
+                    skill_graph_mode=skill_node_config.get("skill_graph_mode"),
+                    planner_io_print=bool(variant.get("planner_io", True)),
+                    lite_scoring=bool(variant.get("lite_scoring", False)),
+                    auto_unstuck=lite_dual_proagent,
+                    lite_planner_io_print=bool(
+                        variant.get("lite_scoring", False)
+                        and variant.get("lite_planner_io", True)
+                    ),
+                )
+                if use_layout_functions:
+                    print(f"[LayoutFunction] P{player_idx} map={layout}")
             elif alg == "BC":
                 agent = make_agent(alg, mdp, layout, seed_id=ep_idx)
             else:
                 agent = make_agent(alg, mdp, layout)
             agents_list.append(agent)
 
+        if lite_dual_proagent:
+            from proagent.lite_coordination import LiteCoordinationBoard
+
+            lite_board = LiteCoordinationBoard()
+            for agent in agents_list:
+                if hasattr(agent, "set_lite_coordination_board"):
+                    agent.set_lite_coordination_board(lite_board)
+            print(
+                "[LiteScoring] Shared planner coordination board attached (P0 plans first). "
+                "auto_unstuck=True for both agents."
+            )
+
         team = AgentGroup(*agents_list)
         team.reset()
 
-        for agent in team.agents:
-            if hasattr(agent, "configure_skill_node_loading"):
-                agent.configure_skill_node_loading(
-                    episode_path_resolution,
-                    episode_id=ep_idx,
-                    skill_graph_mode=skill_node_config.get("skill_graph_mode"),
-                )
+        if variant.get("use_skill_node", False):
+            for agent in team.agents:
+                if hasattr(agent, "configure_skill_node_loading"):
+                    agent.configure_skill_node_loading(
+                        episode_path_resolution,
+                        episode_id=ep_idx,
+                        skill_graph_mode=skill_node_config.get("skill_graph_mode"),
+                    )
 
         env.reset()
         r_total = 0
@@ -290,10 +348,7 @@ def main(variant):
                     f"[SkillGraph] episode {ep_idx}: {n_segments} segments, "
                     f"{n_nodes} nodes -> {nodes_path}; merged -> {graph_path}"
                 )
-            if (
-                log_dir
-                and variant.get("build_skill_edges", True)
-            ):
+            if variant.get("skill_graph") and log_dir:
                 merged_graph_path = skill_graph_path(
                     log_dir,
                     layout=layout,
@@ -301,7 +356,9 @@ def main(variant):
                     p1_algo=p1_algo,
                     variant=variant,
                 )
-                if os.path.isfile(merged_graph_path):
+                if variant.get("build_skill_edges", False) and os.path.isfile(
+                    merged_graph_path
+                ):
                     try:
                         edge_summary = build_skill_edges(
                             merged_graph_path,
@@ -324,6 +381,16 @@ def main(variant):
                         print(
                             f"[SkillGraph] episode {ep_idx}: edge build failed: {exc}"
                         )
+                if os.path.isfile(merged_graph_path):
+                    snap_path = save_episode_graph_snapshot(
+                        log_dir,
+                        ep_idx,
+                        merged_graph_path,
+                        total_reward=r_total,
+                    )
+                    print(
+                        f"[SkillGraph] episode {ep_idx}: graph snapshot -> {snap_path}"
+                    )
             ep_files = episode_file_names(ep_idx)
             ep_record = {
                 "episode_id": ep_idx,
@@ -369,6 +436,21 @@ def main(variant):
                 log_dir, variant, episode_manifest_records,
                 skill_node_config=skill_node_config,
             )
+        if variant.get("skill_graph") and log_dir:
+            try:
+                merged_path, compact_path = export_skill_graph_timeline(
+                    log_dir,
+                    layout=layout,
+                    p0_algo=p0_algo,
+                    p1_algo=p1_algo,
+                    variant=variant,
+                )
+                print(
+                    f"[SkillGraphTimeline] merged timeline -> {merged_path}\n"
+                    f"[SkillGraphTimeline] compact summary -> {compact_path}"
+                )
+            except Exception as exc:
+                print(f"[SkillGraphTimeline] export failed: {exc}")
 
 
     
@@ -389,8 +471,15 @@ if __name__ == '__main__':
 
     # these parsers are only required when using ProAgent.
     parser.add_argument('--gpt_model', type=str, default='gpt-3.5-turbo', choices=['text-davinci-003', 'gpt-3.5-turbo-16k', 'gpt-3.5-turbo-0301', 'gpt-3.5-turbo', 'gpt-4', 'gpt-4-0314', 'gpt-4o-mini', 'gpt-5.1'], help='GPT model for ProAgent (default: gpt-3.5-turbo)')
-    parser.add_argument('--prompt_level', '-pl', type=str, default='l2-ap', choices=['l1-p', 'l2-ap', 'l3-aip'], help="'l1-p': make plans directly without CoT; 'l2-ap': plans with analysis; 'l3-aip': plans with analysis and intention.")
-    parser.add_argument('--belief_revision', '-br', type=boolean_argument, default=False, help='whether we use belief_revision or not')
+    parser.add_argument('--prompt_level', '-pl', type=str, default='l2-ap', choices=['l1-p', 'l2-ap', 'l3-aip'], help="'l1-p': direct plan; 'l2-ap': analysis + plan (default); 'l3-aip': + teammate intention inference")
+    parser.add_argument('--belief_revision', '-br', type=boolean_argument, default=False, help='Guess teammate intention each step (requires l3-aip; default: off)')
+    parser.add_argument('--planner_io', type=boolean_argument, default=True, help='Print structured Planner input/output each GPT call (default: on)')
+    parser.add_argument(
+        '--use_layout_functions',
+        type=boolean_argument,
+        default=True,
+        help='Dual ProAgent: inject per-layout player responsibilities into Planner prompt (default: on)',
+    )
     parser.add_argument('--retrival_method', type=str, default="recent_k", choices=['recent_k', 'bert_topk'], help='Use similarity-based(BERT, CLIP) retrieval or retrieve recent K history in dialog.')
     parser.add_argument('--K', type=int, default=1, help="The number of dialogues you want to retrieve.")
     parser.add_argument('--api_sleep', type=float, default=1.0,
@@ -406,14 +495,14 @@ if __name__ == '__main__':
     parser.add_argument(
         '--skill_graph',
         type=boolean_argument,
-        default=True,
-        help='After each episode, extract skill nodes into log_dir/skill_graph.json (default: on)',
+        default=False,
+        help='After each episode, extract skill nodes (default: off for engineering runs)',
     )
     parser.add_argument(
         '--use_skill_node',
         type=boolean_argument,
-        default=True,
-        help='Retrieve skill nodes and inject into Planner prompt (default: on; use False to ablate)',
+        default=False,
+        help='Inject skill nodes into Planner prompt (default: off)',
     )
     parser.add_argument(
         '--skill_node_path',
@@ -428,15 +517,15 @@ if __name__ == '__main__':
     parser.add_argument(
         '--skill_injection_mode',
         type=str,
-        default='graph_context',
+        default='none',
         choices=['none', 'content_only', 'content_code_hint', 'random_node', 'graph_context'],
-        help='Skill injection mode (default: graph_context = online graph-aware sections)',
+        help='Skill injection mode (default: none)',
     )
     parser.add_argument(
         '--use_skill_edges',
         type=boolean_argument,
-        default=True,
-        help='Use skill graph edges for online retrieval (default: on; online graph grows each episode)',
+        default=False,
+        help='Use skill graph edges for online retrieval (default: off)',
     )
     parser.add_argument(
         '--skill_edge_expansion_hops',
@@ -460,8 +549,8 @@ if __name__ == '__main__':
     parser.add_argument(
         '--build_skill_edges',
         type=boolean_argument,
-        default=True,
-        help='After each episode, build/merge edges in skill_graph.json (default: on; False to ablate)',
+        default=False,
+        help='After each episode, build/merge edges in skill_graph.json (default: off)',
     )
     parser.add_argument(
         '--skill_edge_confidence_threshold',
@@ -475,10 +564,46 @@ if __name__ == '__main__':
         default=None,
         help='Cap node pairs sent to edge LLM per episode (default: no cap)',
     )
+    parser.add_argument(
+        '--lite_scoring',
+        type=boolean_argument,
+        default=False,
+        help=(
+            'Lite engineering mode for dual ProAgent stability: minimal '
+            'prompt + lite_correct_action only. Forces off skill_graph, '
+            'use_skill_node, team_coordination, planner_feedback, belief '
+            'revision, planner_io and verbose Explainer recovery.'
+        ),
+    )
+    parser.add_argument(
+        '--lite_planner_io',
+        type=boolean_argument,
+        default=True,
+        help=(
+            'With --lite_scoring: print each P0/P1 lite Planner call to terminal '
+            '(prompt, teammate plan from board, GPT raw, final MLA). Default: on.'
+        ),
+    )
 
 
     args = parser.parse_args()
     variant = vars(args)
+    if variant.get("lite_scoring"):
+        # Lite mode: minimal planner prompt + optional lite_correct_action only.
+        # Skill Graph / belief / research planner_io remain independently configurable.
+        variant["belief_revision"] = False
+        variant["planner_io"] = False
+        if not variant.get("use_skill_node") and not variant.get("skill_graph"):
+            variant["use_skill_node"] = False
+        if not variant.get("skill_injection_mode") or variant.get("skill_injection_mode") == "none":
+            variant["skill_injection_mode"] = "none"
+        if variant.get("use_skill_node") and variant.get("skill_injection_mode") == "none":
+            variant["skill_injection_mode"] = "graph_context"
+        print(
+            "[LiteScoring] enabled (belief_revision and planner_io off by default). "
+            "Post-episode skill_graph extraction and online skill injection (--use_skill_node) "
+            "both work with lite mode when enabled."
+        )
 
 
     start_time = time.time()

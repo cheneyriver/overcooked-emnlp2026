@@ -4,7 +4,27 @@ import json
 import os
 from typing import Any, Dict, List, Optional
 
-from .skill_extractor import deduplicate_nodes, validate_and_normalize_nodes
+from .skill_extractor import (
+    _sanitize_code_hint_for_node,
+    deduplicate_nodes,
+    validate_and_normalize_nodes,
+)
+
+
+def _sanitize_loaded_nodes(nodes: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Fix legacy graph nodes at load time (e.g. avoid nodes with pickup_onion hints)."""
+    out = []
+    for node in nodes or []:
+        n = dict(node)
+        hints = n.get("code_hint")
+        if hints:
+            n["code_hint"] = _sanitize_code_hint_for_node(
+                n.get("node_id") or "",
+                n.get("content") or "",
+                list(hints) if isinstance(hints, list) else [hints],
+            )
+        out.append(n)
+    return out
 
 
 def load_skill_graph(path: str) -> Dict[str, Any]:
@@ -16,6 +36,7 @@ def load_skill_graph(path: str) -> Dict[str, Any]:
     data.setdefault("edges", [])
     data.setdefault("episodes", [])
     data.setdefault("domain", {})
+    data["nodes"] = _sanitize_loaded_nodes(data["nodes"])
     return data
 
 

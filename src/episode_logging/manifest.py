@@ -16,6 +16,7 @@ EPISODE_FILES = {
 EXPERIMENT_FILES = {
     "results": "results_*.json",
     "skill_graph": "skill_graph.json",
+    "skill_graph_snapshots": "skill_graph_snapshots/",
     "manifest": "experiment_manifest.json",
 }
 

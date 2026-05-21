@@ -3,9 +3,9 @@ Episode evidence collector for Skill Graph extraction and ProAgent audit.
 
 Writes per-episode (see episode_logging/manifest.py):
   - episode_{id:03d}_summary.json           — metadata, outcome, aggregated ProAgent logs
-  - episode_{id:03d}_raw_trace.jsonl        — per-timestep env state + joint low-level actions
   - episode_{id:03d}_llm_io.jsonl           — every Planner/Explainer call (full messages I/O)
   - episode_{id:03d}_component_trace.jsonl  — per-timestep Controller trace per ProAgent
+  - episode_{id:03d}_belief_trace.jsonl     — belief events, only when belief actually runs
   - episode_{id:03d}_skill_extraction.json  — Skill Graph extraction input/output (if run)
   - skill_nodes_episode_{id:03d}.json       — extracted case-based skill nodes
 """
@@ -435,6 +435,10 @@ class EpisodeRecorder:
             for row in rows:
                 f.write(json.dumps(safe_jsonable(row), ensure_ascii=False) + "\n")
 
+    def _remove_file_if_exists(self, path: str):
+        if os.path.exists(path):
+            os.remove(path)
+
     def _build_llm_io_rows(self) -> List[Dict[str, Any]]:
         rows = []
         for player_key, log in (self.summary.get("proagent_logs") or {}).items():
@@ -506,23 +510,26 @@ class EpisodeRecorder:
             return None, None
         os.makedirs(self.log_dir, exist_ok=True)
         names = episode_file_names(self._episode_id)
-        trace_path = os.path.join(self.log_dir, names["raw_trace"])
+        raw_trace_path = os.path.join(self.log_dir, names["raw_trace"])
         summary_path = os.path.join(self.log_dir, names["summary"])
         llm_io_path = os.path.join(self.log_dir, names["llm_io"])
         component_trace_path = os.path.join(self.log_dir, names["component_trace"])
         belief_trace_path = os.path.join(self.log_dir, names["belief_trace"])
 
-        self._write_jsonl(trace_path, self.raw_steps)
+        self._remove_file_if_exists(raw_trace_path)
         llm_rows = self._build_llm_io_rows()
         self._write_jsonl(llm_io_path, llm_rows)
         component_rows = self._build_component_trace_rows()
         self._write_jsonl(component_trace_path, component_rows)
         belief_rows = self._build_belief_trace_rows()
-        self._write_jsonl(belief_trace_path, belief_rows)
+        if belief_rows:
+            self._write_jsonl(belief_trace_path, belief_rows)
+        else:
+            self._remove_file_if_exists(belief_trace_path)
 
         files_present = {
             "summary": True,
-            "raw_trace": True,
+            "raw_trace": False,
             "llm_io": bool(llm_rows),
             "component_trace": bool(component_rows),
             "belief_trace": bool(belief_rows),
@@ -544,10 +551,16 @@ class EpisodeRecorder:
         with open(summary_path, "w", encoding="utf-8") as f:
             json.dump(safe_jsonable(self.summary), f, indent=2, ensure_ascii=False)
 
-        print(f"[EpisodeRecorder] saved {trace_path}")
         print(f"[EpisodeRecorder] saved {summary_path}")
         if llm_rows:
             print(f"[EpisodeRecorder] saved {llm_io_path} ({len(llm_rows)} LLM calls)")
+            horizon = (self.summary.get("config") or {}).get("horizon") or 0
+            if horizon >= 50 and len(llm_rows) < max(15, horizon // 10):
+                print(
+                    f"[EpisodeRecorder] WARNING: only {len(llm_rows)} LLM calls for "
+                    f"horizon={horizon} — agents may be stuck in wait() without replanning. "
+                    f"Inspect {llm_io_path}"
+                )
         if component_rows:
             print(f"[EpisodeRecorder] saved {component_trace_path} ({len(component_rows)} controller steps)")
         if belief_rows:
@@ -557,7 +570,7 @@ class EpisodeRecorder:
                 "[EpisodeRecorder] belief_trace empty: belief_revision requires "
                 "-pl l3-aip (l2-ap ignores -br)"
             )
-        return summary_path, trace_path
+        return summary_path, None
 
     def save_summary_after_skill_graph(self):
         """Rewrite summary.json after skill_graph_extraction is attached."""

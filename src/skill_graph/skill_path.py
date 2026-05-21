@@ -126,7 +126,7 @@ def build_skill_node_config(
     p1_algo: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Full skill-node config for manifest / ProAgent."""
-    use_skill_node = bool(variant.get("use_skill_node", True))
+    use_skill_node = bool(variant.get("use_skill_node", False))
     lay = layout or variant.get("layout")
     p0 = p0_algo or variant.get("p0")
     p1 = p1_algo or variant.get("p1")
@@ -166,9 +166,9 @@ def build_skill_node_config(
         "skill_retrieval_threshold": variant.get("skill_retrieval_threshold", 0.5),
         "skill_retrieval_top_k": variant.get("skill_retrieval_top_k", 1),
         "skill_extraction_mode": variant.get("skill_extraction_mode", "llm"),
-        "build_skill_edges": bool(variant.get("build_skill_edges", True)),
+        "build_skill_edges": bool(variant.get("build_skill_edges", False)),
         "skill_edge_confidence_threshold": variant.get("skill_edge_confidence_threshold", 0.6),
-        "use_skill_edges": bool(variant.get("use_skill_edges", True)),
+        "use_skill_edges": bool(variant.get("use_skill_edges", False)),
         "skill_edge_expansion_hops": int(variant.get("skill_edge_expansion_hops", 1)),
         "skill_edge_max_expanded": int(variant.get("skill_edge_max_expanded", 4)),
         "skill_graph_mode": mode,

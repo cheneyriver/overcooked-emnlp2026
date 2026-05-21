@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+import os
+import sys
+import unittest
+from collections import defaultdict
+from unittest.mock import MagicMock
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from proagent.overcooked_state_adapter import (
+    extract_pot_status,
+    extract_multi_pot_status,
+)
+
+
+class TestOvercookedStateAdapter(unittest.TestCase):
+    def test_v001_nested_cooking_pot(self):
+        pot_states = {
+            "empty": [],
+            "onion": {
+                "cooking": [(1, 2)],
+                "ready": [],
+                "partially_full": [],
+            },
+            "tomato": defaultdict(list),
+        }
+        status = extract_pot_status(MagicMock(), mdp=None, pot_states=pot_states)
+        self.assertTrue(status.is_cooking)
+        self.assertEqual(status.num_onions, 3)
+
+    def test_v110_top_level_cooking(self):
+        pot_states = {
+            "empty": [],
+            "cooking": [(0, 1)],
+            "ready": [],
+        }
+        status = extract_pot_status(MagicMock(), mdp=None, pot_states=pot_states)
+        self.assertTrue(status.is_cooking)
+
+    def test_multi_pot_status_counts_categories(self):
+        pot_states = {
+            "empty": [(0, 0)],
+            "cooking": [(1, 1)],
+            "ready": [(2, 2)],
+        }
+        multi = extract_multi_pot_status(MagicMock(), mdp=None, pot_states=pot_states)
+        self.assertEqual(multi.num_pots, 3)
+        self.assertEqual(multi.num_cooking, 1)
+        self.assertEqual(multi.num_ready, 1)
+        self.assertEqual(multi.num_empty, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

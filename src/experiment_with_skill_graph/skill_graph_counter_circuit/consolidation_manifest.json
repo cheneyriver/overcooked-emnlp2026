@@ -1,0 +1,19 @@
+{
+  "layout": "counter_circuit",
+  "dest_dir": "/hpc2hdd/home/jchen873/ProAgent/src/experiments/experiment_with_skill_graph/skill_graph_counter_circuit",
+  "episode_sources": {
+    "episode_000": "counter_circuit_400_ProAgent_ProAgent_5numep",
+    "episode_001": "T_counter_circuit_400_ProAgent_ProAgent_5numep",
+    "episode_002": "T_counter_circuit_400_ProAgent_ProAgent_5numep",
+    "episode_003": "20260520190608_counter_circuit_400_ProAgent_ProAgent_5numep",
+    "episode_004": "20260520190608_counter_circuit_400_ProAgent_ProAgent_5numep"
+  },
+  "raw_results": [
+    200,
+    180,
+    180,
+    160,
+    180
+  ],
+  "mean_result": 180.0
+}

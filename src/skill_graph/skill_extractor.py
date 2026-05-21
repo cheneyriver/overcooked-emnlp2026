@@ -759,9 +759,194 @@ def _code_hint_has_middle_level(code_hint: List[str]) -> bool:
     blob = " ".join(code_hint).lower().replace("-", "_")
     if any(skill in blob for skill in MIDDLE_LEVEL_SKILLS):
         return True
+    if re.search(r"\bwait\s*\(", blob) or re.search(r"\bwait\b", blob):
+        return True
     if re.search(r"\b(if|agent:)\b", blob):
         return True
     return False
+
+
+_CONTEXT_FIELD_ALIASES: Dict[str, Dict[str, str]] = {
+    "self_status": {
+        "not_holding_onion": "holding_nothing",
+        "not_holding_dish": "holding_nothing",
+        "not_holding_soup": "holding_nothing",
+        "empty_handed": "holding_nothing",
+        "idle": "idle_or_unclear",
+    },
+    "teammate_status": {
+        "unknown_or_complementary": "unknown_or_complementary",
+        "complementary": "unknown_or_complementary",
+    },
+    "team_phase": {
+        "counter_pickup_unavailable": "awaiting_counter_supply",
+        "productive_wait_for_supply": "awaiting_counter_supply",
+    },
+    "progress_status": {
+        "stagnation": "long_no_progress",
+        "no_progress": "long_no_progress",
+    },
+}
+
+
+def normalize_code_hint(raw: Any) -> List[str]:
+    """
+    Coerce LLM output into a list of hint lines.
+
+    Handles: string vs list, wait(1), N/A, multiline strings.
+    """
+    if raw is None:
+        return []
+    parts: List[str] = []
+    if isinstance(raw, str):
+        text = raw.strip()
+        if not text or text.upper() in ("N/A", "NA", "NONE", "NULL", "UNKNOWN"):
+            return []
+        if "\n" in text:
+            parts = [p.strip() for p in text.splitlines() if p.strip()]
+        else:
+            parts = [text]
+    elif isinstance(raw, (list, tuple)):
+        for item in raw:
+            if isinstance(item, str):
+                t = item.strip()
+                if t and t.upper() not in ("N/A", "NA", "NONE", "NULL"):
+                    parts.append(t)
+    else:
+        return []
+
+    out: List[str] = []
+    for p in parts:
+        pl = p.lower()
+        if pl in ("n/a", "na", "none", "null"):
+            continue
+        if pl == "wait" or pl.startswith("wait("):
+            out.append(p if "(" in p else "wait(1)")
+            continue
+        out.append(p)
+    return out
+
+
+def _sanitize_code_hint_for_node(
+    node_id: str,
+    content: str,
+    code_hint: List[str],
+) -> List[str]:
+    """Fix contradictory hints (e.g. avoid pickup_onion nodes suggesting pickup_onion)."""
+    nid = (node_id or "").lower()
+    c = (content or "").lower()
+    hints = list(code_hint or [])
+    if "avoid" in nid or ("avoid" in c and "pickup_onion" in c):
+        if any("pickup_onion" in str(h).lower() for h in hints):
+            return ["wait(1)"]
+    return hints
+
+
+def _infer_code_hint_from_content(content: str) -> List[str]:
+    """Last-resort hints when LLM omits valid code_hint."""
+    c = (content or "").lower()
+    if "avoid" in c and ("pickup_onion" in c or "invalid" in c or "not holding" in c):
+        return ["wait(1)"]
+    if any(x in c for x in ("wait", "counter", "supply", "teammate to place")):
+        return ["wait(1)"]
+    if "wrong object" in c or "place_obj" in c:
+        return ["place_obj_on_counter", "wait(1)"]
+    if "deliver" in c or "soup" in c:
+        return ["pickup_dish", "fill_dish_with_soup", "deliver_soup"]
+    if "onion" in c and "pot" in c:
+        return ["pickup_onion", "put_onion_in_pot"]
+    if "onion" in c:
+        return ["pickup_onion"]
+    return ["wait(1)"]
+
+
+def normalize_keywords(
+    raw: Any,
+    episode_meta: Dict[str, Any],
+    context: Optional[Dict[str, Any]] = None,
+    content: str = "",
+) -> List[str]:
+    """Ensure non-empty keywords for retrieval (pad from context / episode meta)."""
+    kws: List[str] = []
+    if isinstance(raw, list):
+        kws = [str(k).strip() for k in raw if str(k).strip()]
+    elif isinstance(raw, str) and raw.strip():
+        kws = [raw.strip()]
+
+    ctx = context or {}
+    for key in CONTEXT_KEYS:
+        val = ctx.get(key)
+        if val and str(val) != "unknown" and str(val) not in kws:
+            kws.append(str(val))
+    for key in ("layout", "agent_pair"):
+        val = episode_meta.get(key) if key == "layout" else episode_meta.get("agent_pair")
+        if val and str(val) not in kws:
+            kws.append(str(val))
+
+  # tokens from content
+    for tok in re.findall(r"[a-z][a-z0-9_]{2,}", (content or "").lower()):
+        if tok not in kws and len(kws) < 16:
+            kws.append(tok)
+
+    return kws[:16]
+
+
+def sanitize_context_fields(ctx: Dict[str, Any]) -> Dict[str, Any]:
+    """Map common LLM typos to allowed coarse context enums."""
+    out = dict(ctx or {})
+    for field, aliases in _CONTEXT_FIELD_ALIASES.items():
+        val = str(out.get(field) or "unknown").strip()
+        out[field] = aliases.get(val.lower(), val)
+    if not out.get("layout"):
+        out["layout"] = "unknown"
+    if not out.get("agent_pair"):
+        out["agent_pair"] = "unknown-unknown"
+    for key in CONTEXT_KEYS:
+        if key not in out or not out[key]:
+            out[key] = "unknown"
+    return out
+
+
+def prepare_skill_node_for_validation(
+    node: Dict[str, Any],
+    episode_meta: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Normalize a raw or LLM node dict before validate_and_normalize_nodes."""
+    layout = episode_meta.get("layout") or "unknown"
+    ctx = sanitize_context_fields(node.get("context") or {})
+    if not ctx.get("layout") or ctx.get("layout") == "unknown":
+        ctx["layout"] = layout
+    if not ctx.get("agent_pair") or ctx.get("agent_pair") == "unknown-unknown":
+        ctx["agent_pair"] = episode_meta.get("agent_pair") or "unknown-unknown"
+
+    content = (node.get("content") or "").strip()
+    nid = node.get("node_id") or ""
+    code_hint = normalize_code_hint(node.get("code_hint"))
+    if not code_hint or not _code_hint_has_middle_level(code_hint):
+        code_hint = _infer_code_hint_from_content(content)
+    code_hint = _sanitize_code_hint_for_node(nid, content, code_hint)
+
+    keywords = normalize_keywords(
+        node.get("keywords"),
+        episode_meta,
+        context=ctx,
+        content=content,
+    )
+
+    if not nid:
+        slug = re.sub(r"[^a-z0-9]+", "_", content[:40].lower()).strip("_") or "skill"
+        prefix = _layout_prefix(layout)
+        nid = f"{prefix}_{slug}"
+
+    stats = node.get("stats") if isinstance(node.get("stats"), dict) else empty_stats()
+    return {
+        "node_id": nid,
+        "context": ctx,
+        "keywords": keywords,
+        "content": content,
+        "code_hint": code_hint,
+        "stats": stats,
+    }
 
 
 def validate_and_normalize_nodes(nodes: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -773,13 +958,15 @@ def validate_and_normalize_nodes(nodes: List[Dict[str, Any]]) -> List[Dict[str, 
         content = (n.get("content") or "").strip()
         if not content:
             continue
-        code_hint = [str(h).strip() for h in (n.get("code_hint") or []) if str(h).strip()]
+        code_hint = normalize_code_hint(n.get("code_hint"))
         if not code_hint or not _code_hint_has_middle_level(code_hint):
+            code_hint = _infer_code_hint_from_content(content)
+        if not code_hint:
             continue
-        keywords = [str(k).strip() for k in (n.get("keywords") or []) if str(k).strip()]
+        keywords = normalize_keywords(n.get("keywords"), {}, context=n.get("context") or {}, content=content)
         if not keywords:
             continue
-        ctx = n.get("context") or {}
+        ctx = sanitize_context_fields(n.get("context") or {})
         if not ctx.get("layout") or not ctx.get("agent_pair"):
             continue
         stats = {k: (n.get("stats") or {}).get(k, STATS_DEFAULT[k]) for k in STATS_DEFAULT}
@@ -941,12 +1128,24 @@ def extract_skill_nodes_from_episode(
             api_sleep=api_sleep,
             api_error_sleep=api_error_sleep,
         )
+        if not skill_nodes:
+            rule_nodes = generate_skill_nodes_from_segments(
+                episode_meta=episode_meta,
+                compact_segments=compact_segments,
+            )
+            skill_nodes = validate_and_normalize_nodes(
+                [prepare_skill_node_for_validation(n, episode_meta) for n in rule_nodes]
+            )
+            if llm_record is not None:
+                llm_record["pipeline_fallback"] = "rule_based_after_empty_llm"
     else:
         skill_nodes = generate_skill_nodes_from_segments(
             episode_meta=episode_meta,
             compact_segments=compact_segments,
         )
-        skill_nodes = validate_and_normalize_nodes(skill_nodes)
+        skill_nodes = validate_and_normalize_nodes(
+            [prepare_skill_node_for_validation(n, episode_meta) for n in skill_nodes]
+        )
     skill_nodes = deduplicate_nodes(skill_nodes)
 
     result = {

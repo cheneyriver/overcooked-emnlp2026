@@ -1,0 +1,97 @@
+{
+  "cramped_room": {
+    "layout": "cramped_room",
+    "dest_dir": "/hpc2hdd/home/jchen873/ProAgent/src/experiments/experiment_with_skill_graph/skill_graph_cramped_room",
+    "episode_sources": {
+      "episode_000": "cramped_room_400_ProAgent_ProAgent_5numep",
+      "episode_001": "20260520184445_cramped_room_400_ProAgent_ProAgent_5numep",
+      "episode_002": "20260520184445_cramped_room_400_ProAgent_ProAgent_5numep",
+      "episode_003": "20260520184445_cramped_room_400_ProAgent_ProAgent_5numep",
+      "episode_004": "20260520184445_cramped_room_400_ProAgent_ProAgent_5numep"
+    },
+    "raw_results": [
+      200,
+      180,
+      180,
+      200,
+      200
+    ],
+    "mean_result": 192.0
+  },
+  "asymmetric_advantages": {
+    "layout": "asymmetric_advantages",
+    "dest_dir": "/hpc2hdd/home/jchen873/ProAgent/src/experiments/experiment_with_skill_graph/skill_graph_asymmetric_advantages",
+    "episode_sources": {
+      "episode_000": "asymmetric_advantages_400_ProAgent_ProAgent_5numep",
+      "episode_001": "T_asymmetric_advantages_400_ProAgent_ProAgent_5numep",
+      "episode_002": "T_asymmetric_advantages_400_ProAgent_ProAgent_5numep",
+      "episode_003": "20260520184510_asymmetric_advantages_400_ProAgent_ProAgent_5numep",
+      "episode_004": "20260520184510_asymmetric_advantages_400_ProAgent_ProAgent_5numep"
+    },
+    "raw_results": [
+      300,
+      340,
+      320,
+      320,
+      320
+    ],
+    "mean_result": 320.0
+  },
+  "coordination_ring": {
+    "layout": "coordination_ring",
+    "dest_dir": "/hpc2hdd/home/jchen873/ProAgent/src/experiments/experiment_with_skill_graph/skill_graph_coordination_ring",
+    "episode_sources": {
+      "episode_000": "T_coordination",
+      "episode_001": "T_coordination",
+      "episode_002": "T_coordination",
+      "episode_003": "T_coordination",
+      "episode_004": "T_coordination"
+    },
+    "raw_results": [
+      240,
+      220,
+      240,
+      200,
+      220
+    ],
+    "mean_result": 224.0
+  },
+  "forced_coordination": {
+    "layout": "forced_coordination",
+    "dest_dir": "/hpc2hdd/home/jchen873/ProAgent/src/experiments/experiment_with_skill_graph/skill_graph_forced_coordination",
+    "episode_sources": {
+      "episode_000": "forced_coordination_400_ProAgent_ProAgent_5numep",
+      "episode_001": "20260520185229_forced_coordination_400_ProAgent_ProAgent_5numep",
+      "episode_002": "20260520185229_forced_coordination_400_ProAgent_ProAgent_5numep",
+      "episode_003": "20260520185229_forced_coordination_400_ProAgent_ProAgent_5numep",
+      "episode_004": "20260520185229_forced_coordination_400_ProAgent_ProAgent_5numep"
+    },
+    "raw_results": [
+      200,
+      220,
+      220,
+      240,
+      220
+    ],
+    "mean_result": 220.0
+  },
+  "counter_circuit": {
+    "layout": "counter_circuit",
+    "dest_dir": "/hpc2hdd/home/jchen873/ProAgent/src/experiments/experiment_with_skill_graph/skill_graph_counter_circuit",
+    "episode_sources": {
+      "episode_000": "counter_circuit_400_ProAgent_ProAgent_5numep",
+      "episode_001": "T_counter_circuit_400_ProAgent_ProAgent_5numep",
+      "episode_002": "T_counter_circuit_400_ProAgent_ProAgent_5numep",
+      "episode_003": "20260520190608_counter_circuit_400_ProAgent_ProAgent_5numep",
+      "episode_004": "20260520190608_counter_circuit_400_ProAgent_ProAgent_5numep"
+    },
+    "raw_results": [
+      200,
+      180,
+      180,
+      160,
+      180
+    ],
+    "mean_result": 180.0
+  }
+}

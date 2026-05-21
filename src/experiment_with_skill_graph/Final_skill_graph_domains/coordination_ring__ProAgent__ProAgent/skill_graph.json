@@ -1,0 +1,290 @@
+{
+  "nodes": [
+    {
+      "node_id": "coordination_ring_chain_delivery_and_immediate_restart",
+      "context": {
+        "layout": "coordination_ring",
+        "agent_pair": "ProAgent-ProAgent",
+        "team_phase": "delivery_to_next_cycle",
+        "pot_status": "ready_or_just_emptied",
+        "self_status": "holding_soup",
+        "teammate_status": "holding_onion_or_empty",
+        "progress_status": "reward_or_delivery_nearby"
+      },
+      "keywords": [
+        "coordination_ring",
+        "ProAgent-ProAgent",
+        "delivery",
+        "pipeline",
+        "post_delivery_restart",
+        "pickup_onion",
+        "continuous_scoring",
+        "ring_flow",
+        "delivery_to_next_cycle",
+        "ready_or_just_emptied",
+        "holding_soup",
+        "holding_onion_or_empty",
+        "reward_or_delivery_nearby",
+        "after",
+        "soup",
+        "delivered"
+      ],
+      "content": "In coordination_ring after a soup is delivered and reward appears, immediately restart the pipeline instead of pausing: the agent that finishes delivery should move toward picking up a new onion or dish (depending on layout role) and feed it back into the cooking cycle, while trusting the teammate to handle the complementary subtask. This keeps the ring flowing and supports back-to-back +20 deliveries.",
+      "code_hint": [
+        "deliver_soup",
+        "pickup_onion"
+      ],
+      "stats": {
+        "support_count": 3,
+        "utility": 0.9,
+        "confidence": 0.78
+      }
+    },
+    {
+      "node_id": "coordination_coordinated_delivery_pipeline",
+      "context": {
+        "layout": "coordination_ring",
+        "agent_pair": "ProAgent-ProAgent",
+        "team_phase": "dish_delivery",
+        "pot_status": "ready_or_cooking",
+        "self_status": "holding_dish",
+        "teammate_status": "unknown_or_complementary",
+        "progress_status": "reward_or_delivery_nearby"
+      },
+      "keywords": [
+        "coordination_ring",
+        "ProAgent-ProAgent",
+        "dish_delivery",
+        "pickup_dish",
+        "fill_dish_with_soup",
+        "deliver_soup",
+        "delivery_event",
+        "ready_or_cooking",
+        "holding_dish",
+        "unknown_or_complementary",
+        "reward_or_delivery_nearby",
+        "coordinate",
+        "complementary",
+        "roles",
+        "soup",
+        "delivery"
+      ],
+      "content": "Coordinate complementary roles so soup delivery happens while the teammate maintains forward progress on the next cooking cycle.",
+      "code_hint": [
+        "pickup_dish -> fill_dish_with_soup -> deliver_soup",
+        "delivery_agent: pickup_dish -> fill_dish_with_soup -> deliver_soup",
+        "fill_dish_with_soup -> deliver_soup",
+        "deliver_soup -> pickup_onion"
+      ],
+      "stats": {
+        "support_count": 2,
+        "utility": 0.65,
+        "confidence": 0.68
+      }
+    },
+    {
+      "node_id": "coordination_ring_chain_delivery_and_immediate_reset",
+      "context": {
+        "layout": "coordination_ring",
+        "agent_pair": "ProAgent-ProAgent",
+        "team_phase": "delivery_to_next_cycle",
+        "pot_status": "ready_or_just_emptied",
+        "self_status": "holding_soup",
+        "teammate_status": "holding_nothing",
+        "progress_status": "reward_or_delivery_nearby"
+      },
+      "keywords": [
+        "coordination_ring",
+        "delivery_chain",
+        "post_delivery",
+        "place_dish_on_counter",
+        "pipeline",
+        "staging_dish",
+        "high_throughput",
+        "team_coordination",
+        "deliver_soup",
+        "reset_cycle",
+        "ProAgent-ProAgent",
+        "delivery_to_next_cycle",
+        "ready_or_just_emptied",
+        "holding_soup",
+        "holding_nothing",
+        "reward_or_delivery_nearby"
+      ],
+      "content": "On coordination_ring, when a soup has just been delivered and a clean dish is or can be placed on the counter, maintain a delivery pipeline by chaining delivery with immediate reset actions. After delivering soup, do not wander; instead, immediately secure the next dish and stage it for the next soup cycle. If you are the delivering agent and there is a clean dish nearby, pick it up and place it on a convenient counter location in the delivery path, so the teammate (or you later) can quickly fill it once the next soup is ready. This keeps the serving area constantly prepped and supports repeated +20 deliveries in quick succession.",
+      "code_hint": [
+        "deliver_soup",
+        "pickup_dish",
+        "place_obj_on_counter"
+      ],
+      "stats": {
+        "support_count": 3,
+        "utility": 0.92,
+        "confidence": 0.86
+      }
+    }
+  ],
+  "episodes": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "edges": [
+    {
+      "edge_id": "edge__coordination_coordinated_delivery_pipeline__prerequisite__coordination_ring_chain_delivery_and_immediate_restart",
+      "source": "coordination_coordinated_delivery_pipeline",
+      "target": "coordination_ring_chain_delivery_and_immediate_restart",
+      "edge_type": "prerequisite",
+      "confidence": 0.78,
+      "rationale": "Node B describes the core coordinated delivery pipeline: picking up a dish, filling it with soup, and delivering while the teammate advances the next cooking cycle. Node A is an extension that kicks in immediately after a delivery to restart the pipeline without pause, sustaining back-to-back deliveries. The behaviors in A (immediate post-delivery restart) logically depend on the existence of a functioning delivery pipeline and role coordination from B. Thus, B is a natural prerequisite for A, whereas A does not enable B so much as continue it more aggressively after completion.",
+      "evidence": {
+        "shared_keywords": [
+          "coordination_ring",
+          "delivery",
+          "proagent-proagent",
+          "reward_or_delivery_nearby",
+          "soup"
+        ],
+        "context_overlap": [
+          "agent_pair",
+          "layout",
+          "progress_status"
+        ],
+        "code_hint_overlap": [
+          "deliver_soup"
+        ]
+      },
+      "stats": {
+        "support_count": 2
+      }
+    },
+    {
+      "edge_id": "edge__coordination_ring_chain_delivery_and_immediate_reset__co_occurs_with__coordination_ring_chain_delivery_and_immediate_restart",
+      "source": "coordination_ring_chain_delivery_and_immediate_reset",
+      "target": "coordination_ring_chain_delivery_and_immediate_restart",
+      "edge_type": "co_occurs_with",
+      "confidence": 0.78,
+      "rationale": "Both skills describe post-delivery behaviors on the coordination_ring layout to maintain a high-throughput pipeline, but they focus on different complementary aspects: Node A restarts the cooking pipeline by moving toward onions/dishes to feed the pot, while Node B focuses on securing and staging the next dish at the serving area. Neither clearly enables the other (both can be applied independently) nor is one explicitly addressing a failure or inefficiency of the other. They are synergistic, often useful in the same delivery-to-next-cycle phase, so co_occurs_with is the most appropriate relation rather than prerequisite or improves, and there is no strong reason to reverse the direction.",
+      "evidence": {
+        "shared_keywords": [
+          "coordination_ring",
+          "delivery_to_next_cycle",
+          "holding_soup",
+          "pipeline",
+          "proagent-proagent",
+          "ready_or_just_emptied",
+          "reward_or_delivery_nearby"
+        ],
+        "context_overlap": [
+          "agent_pair",
+          "layout",
+          "pot_status",
+          "progress_status",
+          "self_status",
+          "team_phase"
+        ],
+        "code_hint_overlap": [
+          "deliver_soup"
+        ]
+      },
+      "stats": {
+        "support_count": 3
+      }
+    },
+    {
+      "edge_id": "edge__coordination_coordinated_delivery_pipeline__co_occurs_with__coordination_ring_chain_delivery_and_immediate_reset",
+      "source": "coordination_coordinated_delivery_pipeline",
+      "target": "coordination_ring_chain_delivery_and_immediate_reset",
+      "edge_type": "co_occurs_with",
+      "confidence": 0.72,
+      "rationale": "Both skills describe complementary behaviors in the same layout and with the same agent pair, but in slightly different phases of the delivery pipeline. Node A focuses on coordinating roles so one agent delivers while the teammate advances the next cooking cycle (delivery role coordination), whereas Node B focuses on chaining delivery with an immediate reset by staging the next dish (post-delivery preparation for the next cycle). Neither clearly must precede the other: they can both be active patterns in a continuous pipeline, and neither is explicitly described as fixing a failure mode of the other. They naturally support the same high-throughput behavior and are likely to be applied together, so co_occurs_with is more accurate than prerequisite or improves.",
+      "evidence": {
+        "shared_keywords": [
+          "coordination_ring",
+          "deliver_soup",
+          "proagent-proagent",
+          "reward_or_delivery_nearby"
+        ],
+        "context_overlap": [
+          "agent_pair",
+          "layout",
+          "progress_status"
+        ],
+        "code_hint_overlap": [
+          "deliver_soup",
+          "pickup_dish"
+        ]
+      },
+      "stats": {
+        "support_count": 2
+      }
+    },
+    {
+      "edge_id": "edge__coordination_coordinated_delivery_pipeline__co_occurs_with__coordination_ring_chain_delivery_and_immediate_restart",
+      "source": "coordination_coordinated_delivery_pipeline",
+      "target": "coordination_ring_chain_delivery_and_immediate_restart",
+      "edge_type": "co_occurs_with",
+      "confidence": 0.78,
+      "rationale": "Both skills describe complementary parts of the same continuous delivery pipeline in the coordination_ring layout. Node B focuses on coordinating roles so that one agent delivers while the other maintains progress on the next cycle (during dish_delivery). Node A focuses on what happens immediately after a delivery: the delivering agent restarts the pipeline by moving toward a new onion/dish to keep the flow going. Neither clearly enables the other as a strict prerequisite (you can coordinate during delivery without immediate restart, and you can choose immediate restart as a policy once delivery is done). Node A also doesn’t directly address a failure or inefficiency explicitly described in Node B; it is more a complementary follow‑through behavior. Thus they most naturally co-occur as parts of the same high-performing pipeline rather than standing in a prerequisite or improvement relation.",
+      "evidence": {
+        "shared_keywords": [
+          "coordination_ring",
+          "delivery",
+          "pickup_onion",
+          "proagent-proagent",
+          "reward_or_delivery_nearby",
+          "soup"
+        ],
+        "context_overlap": [
+          "agent_pair",
+          "layout",
+          "progress_status"
+        ],
+        "code_hint_overlap": [
+          "deliver_soup",
+          "pickup_onion"
+        ]
+      },
+      "stats": {
+        "support_count": 2
+      }
+    },
+    {
+      "edge_id": "edge__coordination_coordinated_delivery_pipeline__prerequisite__coordination_ring_chain_delivery_and_immediate_reset",
+      "source": "coordination_coordinated_delivery_pipeline",
+      "target": "coordination_ring_chain_delivery_and_immediate_reset",
+      "edge_type": "prerequisite",
+      "confidence": 0.79,
+      "rationale": "Node A establishes the coordinated delivery pipeline during the dish_delivery phase: one agent focuses on delivering soup while the teammate keeps forward progress on the next cooking cycle. Node B then describes what to do immediately post‑delivery to maintain that pipeline by resetting and staging the next dish. Executing A naturally leads into the situation described in B (just-delivered soup, delivery area, next cycle preparation). A does not fix a failure mode in B, nor is it merely complementary; rather, A’s coordinated delivery behavior sets up and enables the high-throughput chaining and reset behavior in B. The reverse direction (B before A) is less plausible because B explicitly assumes a delivery has just occurred, which is the outcome of A’s behavior pattern.",
+      "evidence": {
+        "shared_keywords": [
+          "coordination_ring",
+          "deliver_soup",
+          "proagent-proagent",
+          "reward_or_delivery_nearby"
+        ],
+        "context_overlap": [
+          "layout",
+          "agent_pair",
+          "progress_status"
+        ],
+        "code_hint_overlap": [
+          "deliver_soup",
+          "pickup_dish"
+        ]
+      },
+      "stats": {
+        "support_count": 1
+      }
+    }
+  ],
+  "domain": {
+    "layout": "coordination_ring",
+    "p0_algo": "ProAgent",
+    "p1_algo": "ProAgent",
+    "agent_pair": "ProAgent-ProAgent",
+    "domain_id": "coordination_ring__ProAgent__ProAgent"
+  }
+}

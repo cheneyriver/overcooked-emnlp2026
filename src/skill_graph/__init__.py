@@ -1,4 +1,8 @@
-from .skill_extractor import extract_skill_nodes_from_episode
+from .skill_extractor import (
+    extract_skill_nodes_from_episode,
+    normalize_code_hint,
+    prepare_skill_node_for_validation,
+)
 from .skill_graph_store import load_skill_graph, merge_nodes, save_skill_graph
 from .skill_edge_builder import build_skill_edges, deduplicate_edges
 from .domain import (
@@ -26,6 +30,8 @@ from .skill_path import build_skill_node_config, resolve_skill_node_path
 
 __all__ = [
     "extract_skill_nodes_from_episode",
+    "normalize_code_hint",
+    "prepare_skill_node_for_validation",
     "load_skill_graph",
     "merge_nodes",
     "save_skill_graph",

@@ -136,18 +136,40 @@ def should_suppress_node(node: Dict[str, Any], context: Dict[str, Any]) -> bool:
     supply = context.get("counter_supply") or {}
     self_status = context.get("self_status")
     layout = context.get("layout") or ""
+    hints = " ".join(node.get("code_hint") or []).lower()
+
+    # Avoid-* nodes must not push pickup_onion when counters lack supply.
+    if "avoid" in nid and self_status == "holding_nothing":
+        if supply.get("no_onion_on_counter") and "pickup_onion" in hints:
+            return True
+        if supply.get("no_dish_on_counter") and context.get("pot_status") in (
+            "ready",
+            "cooking",
+            "cooking_or_full",
+        ) and "pickup_onion" in hints:
+            return True
 
     if not any(h in nid for h in _RECOVERY_PICKUP_HINT_NODES):
         return False
 
     if layout == "forced_coordination" or supply.get("counter_supply_known"):
         if supply.get("no_onion_on_counter") and self_status == "holding_nothing":
-            if "pickup_onion" in " ".join(node.get("code_hint") or []).lower():
+            if "pickup_onion" in hints:
                 return True
         if supply.get("no_dish_on_counter") and self_status == "holding_nothing":
             if context.get("pot_status") in ("ready", "cooking") and "pickup_dish" in nid:
                 return True
     return False
+
+
+def _recent_wait_heavy(recent_info: Optional[Dict[str, Any]], window: int = 2) -> bool:
+    """True if the last N completed MLAs were wait (cooldown for wait triggers)."""
+    recent = recent_info or {}
+    completed = list(recent.get("recent_completed_ml_actions") or [])
+    if len(completed) < window:
+        return False
+    tail = completed[:window]
+    return all(str(a).lower().startswith("wait") for a in tail)
 
 
 def match_situational_triggers(
@@ -185,13 +207,12 @@ def match_situational_triggers(
             "empty",
             "has_1_onion",
             "has_2_onions",
-            "unknown",
         ):
-            if last_failed == "pickup_onion" or norm_reason in (
+            wait_ok = last_failed == "pickup_onion" or norm_reason in (
                 "no_onion_on_counter",
                 "no_pickup_source",
-                "unknown",
-            ):
+            )
+            if wait_ok and not _recent_wait_heavy(recent):
                 for node in _find_nodes_by_pattern(
                     skill_nodes, "wait_for_counter_supply", "counter_pickup"
                 ):

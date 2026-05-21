@@ -9,7 +9,12 @@ from typing import Any, Dict, List, Optional, Tuple
 from openai import OpenAI
 
 from .schemas import CONTEXT_KEYS, MIDDLE_LEVEL_SKILLS, empty_stats
-from .skill_extractor import MAX_NODES_PER_EPISODE, validate_and_normalize_nodes
+from .skill_extractor import (
+    MAX_NODES_PER_EPISODE,
+    generate_skill_nodes_from_segments,
+    prepare_skill_node_for_validation,
+    validate_and_normalize_nodes,
+)
 
 _SRC_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _OPENAI_KEY_FILE = os.path.join(_SRC_DIR, "openai_key.txt")
@@ -71,9 +76,10 @@ Rules:
 - Output ONLY valid JSON (no markdown fences) as an object: {"skill_nodes": [ ... ]}
 - Each node is a case-based memory, NOT executable code.
 - content: when this skill applies and what to do (plain English, specific, actionable).
-- code_hint: 1-5 short lines using ONLY these middle-level actions:
+- code_hint: MUST be a JSON array of strings (never a single string), 1-5 lines, e.g.
+  ["wait(1)"] or ["pickup_onion", "put_onion_in_pot"]. Use ONLY these middle-level actions:
   pickup_onion, pickup_dish, put_onion_in_pot, fill_dish_with_soup, deliver_soup,
-  place_obj_on_counter, wait (write as wait(1) in hints).
+  place_obj_on_counter, wait (write as wait(1)). Never use "N/A".
 - For forced_coordination layout: Player 0 can ONLY pickup from counters. If counters lack
   onions/dishes, the skill must say wait(1) for teammate supply — never recommend
   pickup_onion when no onion is on counter.
@@ -252,21 +258,38 @@ def generate_skill_nodes_with_llm(
         if not isinstance(item, dict):
             continue
         ctx = _normalize_context(item.get("context") or {}, episode_meta)
-        node = {
-            "node_id": _ensure_node_id(item, layout),
-            "context": ctx,
-            "keywords": item.get("keywords") or [],
-            "content": (item.get("content") or "").strip(),
-            "code_hint": item.get("code_hint") or [],
-            "stats": item.get("stats") or empty_stats(),
-        }
-        normalized.append(node)
+        prepared = prepare_skill_node_for_validation(
+            {
+                "node_id": _ensure_node_id(item, layout),
+                "context": ctx,
+                "keywords": item.get("keywords") or [],
+                "content": (item.get("content") or "").strip(),
+                "code_hint": item.get("code_hint"),
+                "stats": item.get("stats") or empty_stats(),
+            },
+            episode_meta,
+        )
+        normalized.append(prepared)
 
     skill_nodes = validate_and_normalize_nodes(normalized)[:max_nodes]
+    fallback_used = None
+    if not skill_nodes:
+        rule_candidates = generate_skill_nodes_from_segments(
+            episode_meta, compact_segments
+        )
+        rule_prepared = [
+            prepare_skill_node_for_validation(n, episode_meta) for n in rule_candidates
+        ]
+        skill_nodes = validate_and_normalize_nodes(rule_prepared)[:max_nodes]
+        if skill_nodes:
+            fallback_used = "rule_based_after_llm_validation_empty"
+
     llm_record = {
         "model": model,
         "messages": messages,
         "raw_response": raw_text,
         "parsed_skill_node_count": len(skill_nodes),
+        "normalization_fallback": fallback_used,
+        "raw_node_count": len(raw_nodes),
     }
     return skill_nodes, llm_record

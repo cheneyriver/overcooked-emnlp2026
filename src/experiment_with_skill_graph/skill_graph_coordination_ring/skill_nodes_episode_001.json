@@ -1,0 +1,123 @@
+{
+  "episode_id": 1,
+  "extraction_mode": "llm",
+  "metadata": {
+    "layout": "coordination_ring",
+    "p0_algo": "ProAgent",
+    "p1_algo": "ProAgent",
+    "horizon": 400,
+    "total_reward": 220
+  },
+  "candidate_segments": [
+    {
+      "segment_id": "seg_reward_0003",
+      "segment_type": "reward_segment",
+      "timestep_range": [
+        148,
+        173
+      ],
+      "summary": "Reward +20 near timestep 168. Team completed: fill_dish_with_soup, deliver_soup. Coordinated soup delivery pipeline activity before scoring.",
+      "signals": {
+        "reward_delta": 20,
+        "completed_ml_actions": [
+          "fill_dish_with_soup",
+          "deliver_soup"
+        ],
+        "pattern": "delivery_event"
+      }
+    },
+    {
+      "segment_id": "seg_reward_0009",
+      "segment_type": "reward_segment",
+      "timestep_range": [
+        340,
+        365
+      ],
+      "summary": "Reward +20 near timestep 360. Team completed: deliver_soup, fill_dish_with_soup. Coordinated soup delivery pipeline activity before scoring.",
+      "signals": {
+        "reward_delta": 20,
+        "completed_ml_actions": [
+          "deliver_soup",
+          "fill_dish_with_soup"
+        ],
+        "pattern": "delivery_event"
+      }
+    },
+    {
+      "segment_id": "seg_reward_0000",
+      "segment_type": "reward_segment",
+      "timestep_range": [
+        47,
+        72
+      ],
+      "summary": "Reward +20 near timestep 67. Team completed: deliver_soup. Coordinated soup delivery pipeline activity before scoring.",
+      "signals": {
+        "reward_delta": 20,
+        "completed_ml_actions": [
+          "deliver_soup"
+        ],
+        "pattern": "delivery_event"
+      }
+    }
+  ],
+  "skill_nodes": [
+    {
+      "node_id": "coordination_coordinated_delivery_pipeline",
+      "context": {
+        "layout": "coordination_ring",
+        "agent_pair": "ProAgent-ProAgent",
+        "team_phase": "dish_delivery",
+        "pot_status": "ready_or_cooking",
+        "self_status": "holding_dish",
+        "teammate_status": "unknown_or_complementary",
+        "progress_status": "reward_or_delivery_nearby"
+      },
+      "keywords": [
+        "coordination_ring",
+        "ProAgent-ProAgent",
+        "dish_delivery",
+        "pickup_dish",
+        "fill_dish_with_soup",
+        "deliver_soup",
+        "delivery_event",
+        "ready_or_cooking",
+        "holding_dish",
+        "unknown_or_complementary",
+        "reward_or_delivery_nearby",
+        "coordinate",
+        "complementary",
+        "roles",
+        "soup",
+        "delivery"
+      ],
+      "content": "Coordinate complementary roles so soup delivery happens while the teammate maintains forward progress on the next cooking cycle.",
+      "code_hint": [
+        "pickup_dish -> fill_dish_with_soup -> deliver_soup",
+        "delivery_agent: pickup_dish -> fill_dish_with_soup -> deliver_soup",
+        "fill_dish_with_soup -> deliver_soup"
+      ],
+      "stats": {
+        "support_count": 1,
+        "utility": 0.65,
+        "confidence": 0.65
+      }
+    }
+  ],
+  "llm_extraction": {
+    "model": "gpt-5.1",
+    "messages": [
+      {
+        "role": "system",
+        "content": "You are a skill-memory extractor for the Overcooked ProAgent team.\n\nYou receive structured summaries of ONE completed episode (candidate segments from logs).\nYour job is to distill 1-3 reusable skill memory nodes for future Planner retrieval.\n\nRules:\n- Output ONLY valid JSON (no markdown fences) as an object: {\"skill_nodes\": [ ... ]}\n- Each node is a case-based memory, NOT executable code.\n- content: when this skill applies and what to do (plain English, specific, actionable).\n- code_hint: MUST be a JSON array of strings (never a single string), 1-5 lines, e.g.\n  [\"wait(1)\"] or [\"pickup_onion\", \"put_onion_in_pot\"]. Use ONLY these middle-level actions:\n  pickup_onion, pickup_dish, put_onion_in_pot, fill_dish_with_soup, deliver_soup,\n  place_obj_on_counter, wait (write as wait(1)). Never use \"N/A\".\n- For forced_coordination layout: Player 0 can ONLY pickup from counters. If counters lack\n  onions/dishes, the skill must say wait(1) for teammate supply — never recommend\n  pickup_onion when no onion is on counter.\n- Prefer skills grounded in SUCCESS segments (delivery, good coordination) AND critical\n  FAILURE lessons (empty counter, wrong object, pot already cooking).\n- Do NOT copy generic soup-cycle lists without scene conditions.\n- node_id: snake_case, prefix with layout short name (e.g. forced_wait_for_counter_supply).\n- context must include layout, agent_pair, team_phase, pot_status, self_status,\n  teammate_status, progress_status (use allowed enum values when possible).\n- keywords: 8-16 short tokens for retrieval (layout, agent_pair, phase, failed skills).\n- stats: support_count (1), utility (0.0-1.0), confidence (0.0-1.0) — your confidence\n  that this skill helps future episodes.\n\nForbidden in nodes: evidence arrays, triggers, communication fields, prefer/avoid lists.\n"
+      },
+      {
+        "role": "user",
+        "content": "Extract 1-3 skill memory nodes from this episode evidence.\n\n# Episode metadata\n{\n  \"episode_id\": 1,\n  \"layout\": \"coordination_ring\",\n  \"p0_algo\": \"ProAgent\",\n  \"p1_algo\": \"ProAgent\",\n  \"agent_pair\": \"ProAgent-ProAgent\",\n  \"horizon\": 400,\n  \"total_reward\": 220,\n  \"episode_length\": 400\n}\n\n# Candidate segments (3 total, showing up to 12)\n{\"segment_id\": \"seg_reward_0003\", \"segment_type\": \"reward_segment\", \"timestep_range\": [148, 173], \"summary\": \"Reward +20 near timestep 168. Team completed: fill_dish_with_soup, deliver_soup. Coordinated soup delivery pipeline activity before scoring.\", \"signals\": {\"reward_delta\": 20, \"completed_ml_actions\": [\"fill_dish_with_soup\", \"deliver_soup\"], \"pattern\": \"delivery_event\"}}\n{\"segment_id\": \"seg_reward_0009\", \"segment_type\": \"reward_segment\", \"timestep_range\": [340, 365], \"summary\": \"Reward +20 near timestep 360. Team completed: deliver_soup, fill_dish_with_soup. Coordinated soup delivery pipeline activity before scoring.\", \"signals\": {\"reward_delta\": 20, \"completed_ml_actions\": [\"deliver_soup\", \"fill_dish_with_soup\"], \"pattern\": \"delivery_event\"}}\n{\"segment_id\": \"seg_reward_0000\", \"segment_type\": \"reward_segment\", \"timestep_range\": [47, 72], \"summary\": \"Reward +20 near timestep 67. Team completed: deliver_soup. Coordinated soup delivery pipeline activity before scoring.\", \"signals\": {\"reward_delta\": 20, \"completed_ml_actions\": [\"deliver_soup\"], \"pattern\": \"delivery_event\"}}\n\n# Allowed context enums (use closest match)\nteam_phase: ['onion_collection', 'pot_cooking', 'dish_delivery', 'delivery_to_next_cycle', 'post_delivery_restart', 'role_switch_or_replanning', 'awaiting_counter_supply', 'parallel_subtask_execution', 'low_progress_or_stagnation', 'unknown']\npot_status: ['empty', 'has_1_onion', 'has_2_onions', 'full', 'cooking', 'ready', 'ready_or_just_emptied', 'cooking_or_full', 'needs_onions_or_empty', 'empty_or_reset', 'unknown']\nself_status: ['holding_nothing', 'holding_onion', 'holding_dish', 'holding_soup', 'holding_wrong_object', 'holding_onion_or_empty', 'idle_or_unclear', 'unknown']\nprogress_status: ['normal_progress', 'reward_or_delivery_nearby', 'long_no_progress', 'long_no_progress_after_delivery', 'low_progress_with_repeated_precondition_failure', 'unknown']"
+      }
+    ],
+    "raw_response": "{\"skill_nodes\": [\n  {\n    \"node_id\": \"coordination_ring_post_delivery_restart_keep_pipeline_moving\",\n    \"content\": \"In coordination_ring just after a soup is delivered and a +20 reward is obtained, treat this as a post_delivery_restart moment: immediately re-engage the soup pipeline instead of pausing. If you are free (not holding soup anymore), look to resume your prior sub-role: if you are closer to dishes and a ready pot, move to pickup_dish and then fill_dish_with_soup from any ready pot; if you are closer to the ingredient side and pots are not yet cooking, move to pickup_onion and put_onion_in_pot to start the next batch. Avoid idle waiting: as soon as delivery finishes, one agent should focus on refilling pots with onions, and the other should focus on preparing the next dish and being in position near a pot that will soon be ready.\",\n    \"code_hint\": [\n      \"pickup_dish\",\n      \"fill_dish_with_soup\",\n      \"deliver_soup\",\n      \"pickup_onion\",\n      \"put_onion_in_pot\"\n    ],\n    \"context\": {\n      \"layout\": \"coordination_ring\",\n      \"agent_pair\": \"ProAgent-ProAgent\",\n      \"team_phase\": \"post_delivery_restart\",\n      \"pot_status\": \"ready_or_just_emptied\",\n      \"self_status\": \"holding_nothing\",\n      \"teammate_status\": \"idle_or_unclear\",\n      \"progress_status\": \"reward_or_delivery_nearby\"\n    },\n    \"keywords\": [\n      \"coordination_ring\",\n      \"post_delivery_restart\",\n      \"delivery_event\",\n      \"pipeline\",\n      \"role_resume\",\n      \"pickup_dish\",\n      \"fill_dish_with_soup\",\n      \"pickup_onion\",\n      \"put_onion_in_pot\",\n      \"non_idle\"\n    ],\n    \"stats\": {\n      \"support_count\": 3,\n      \"utility\": 0.86,\n      \"confidence\": 0.78\n    }\n  },\n  {\n    \"node_id\": \"coordination_ring_dish_delivery_when_pot_ready\",\n    \"content\": \"On coordination_ring when at least one pot is ready and you are closer to the serving window side than to the onion source, prioritize the dish-delivery role: fetch a clean dish, fill it with soup from the ready pot, and deliver it directly. Do not spend time collecting onions yourself in this situation; that can be handled by your teammate. This keeps the ready soup from idling in the pot and maintains fast deliveries.\",\n    \"code_hint\": [\n      \"pickup_dish\",\n      \"fill_dish_with_soup\",\n      \"deliver_soup\"\n    ],\n    \"context\": {\n      \"layout\": \"coordination_ring\",\n      \"agent_pair\": \"ProAgent-ProAgent\",\n      \"team_phase\": \"dish_delivery\",\n      \"pot_status\": \"ready\",\n      \"self_status\": \"holding_nothing\",\n      \"teammate_status\": \"holding_onion_or_empty\",\n      \"progress_status\": \"normal_progress\"\n    },\n    \"keywords\": [\n      \"coordination_ring\",\n      \"dish_delivery\",\n      \"ready_pot\",\n      \"pickup_dish\",\n      \"fill_dish_with_soup\",\n      \"deliver_soup\",\n      \"role_specialization\",\n      \"pipeline_speed\"\n    },\n    \"stats\": {\n      \"support_count\": 2,\n      \"utility\": 0.9,\n      \"confidence\": 0.76\n    }\n  },\n  {\n    \"node_id\": \"coordination_ring_parallel_pipeline_for_repeated_deliveries\",\n    \"content\": \"In coordination_ring during periods of repeated successful deliveries (multiple +20 rewards over time), maintain a parallel subtask execution pattern: one agent primarily cycles onions into any non-full pots (pickup_onion, put_onion_in_pot) to keep multiple soups cooking, while the other focuses on preparing dishes and delivering from any pot that becomes ready (pickup_dish, fill_dish_with_soup, deliver_soup). Avoid both agents converging on the same immediate task (e.g., both going for dishes or both collecting onions), since this slows the overall pipeline and risks idle ready pots.\",\n    \"code_hint\": [\n      \"pickup_onion\",\n      \"put_onion_in_pot\",\n      \"pickup_dish\",\n      \"fill_dish_with_soup\",\n      \"deliver_soup\"\n    ],\n    \"context\": {\n      \"layout\": \"coordination_ring\",\n      \"agent_pair\": \"ProAgent-ProAgent\",\n      \"team_phase\": \"parallel_subtask_execution\",\n      \"pot_status\": \"cooking_or_full\",\n      \"self_status\": \"holding_nothing\",\n      \"teammate_status\": \"holding_onion_or_empty\",\n      \"progress_status\": \"normal_progress\"\n    },\n    \"keywords\": [\n      \"coordination_ring\",\n      \"parallel_subtask_execution\",\n      \"onion_collection\",\n      \"dish_delivery\",\n      \"pipeline_balance\",\n      \"pickup_onion\",\n      \"put_onion_in_pot\",\n      \"fill_dish_with_soup\",\n      \"deliver_soup\"\n    ],\n    \"stats\": {\n      \"support_count\": 3,\n      \"utility\": 0.92,\n      \"confidence\": 0.8\n    }\n  }\n]}",
+    "parsed_skill_node_count": 1,
+    "normalization_fallback": "rule_based_after_llm_validation_empty",
+    "raw_node_count": 0
+  }
+}

@@ -1,0 +1,152 @@
+{
+  "nodes": [
+    {
+      "node_id": "forced_coordination_post_delivery_restart_wait_for_counter_supply",
+      "context": {
+        "layout": "forced_coordination",
+        "agent_pair": "ProAgent-ProAgent",
+        "team_phase": "post_delivery_restart",
+        "pot_status": "empty_or_reset",
+        "self_status": "holding_nothing",
+        "teammate_status": "holding_onion_or_empty",
+        "progress_status": "reward_or_delivery_nearby"
+      },
+      "keywords": [
+        "forced_coordination",
+        "post_delivery_restart",
+        "await_counter_supply",
+        "player0_role",
+        "pipeline",
+        "delivery_event",
+        "wait_then_pickup",
+        "coordination",
+        "onion",
+        "dish",
+        "ProAgent-ProAgent",
+        "empty_or_reset",
+        "holding_nothing",
+        "holding_onion_or_empty",
+        "reward_or_delivery_nearby",
+        "right",
+        "post_delivery",
+        "onion_collection",
+        "pickup_onion",
+        "counter_supply",
+        "next_cycle",
+        "player0_constraint",
+        "reward_segment",
+        "delivery_to_next_cycle",
+        "ready_or_just_emptied",
+        "idle_or_unclear",
+        "dish_on_counter",
+        "place_obj_on_counter",
+        "delivery_pipeline",
+        "pre_stage_dish",
+        "soup_delivery",
+        "shared_counter",
+        "dish_delivery",
+        "cooking_or_full",
+        "holding_soup"
+      ],
+      "content": "In forced_coordination right after a soup delivery, when you are Player 0 and the team is restarting the next cycle, do not try to grab onions or dishes from the source since P0 cannot access them. Instead, wait briefly near your usual counter pickup spot until Player 1 places either an onion or a dish on the counter, then immediately pick it up to continue the pipeline. This keeps the delivery pipeline smooth after each scoring event.",
+      "code_hint": [
+        "wait(1)",
+        "pickup_onion",
+        "pickup_dish",
+        "place_obj_on_counter",
+        "fill_dish_with_soup",
+        "deliver_soup"
+      ],
+      "stats": {
+        "support_count": 13,
+        "utility": 0.8676923076923078,
+        "confidence": 1.0
+      }
+    },
+    {
+      "node_id": "forced_coordinated_delivery_pipeline",
+      "context": {
+        "layout": "forced_coordination",
+        "agent_pair": "ProAgent-ProAgent",
+        "team_phase": "dish_delivery",
+        "pot_status": "ready_or_cooking",
+        "self_status": "holding_dish",
+        "teammate_status": "unknown_or_complementary",
+        "progress_status": "reward_or_delivery_nearby"
+      },
+      "keywords": [
+        "forced_coordination",
+        "ProAgent-ProAgent",
+        "dish_delivery",
+        "pickup_dish",
+        "fill_dish_with_soup",
+        "deliver_soup",
+        "delivery_event",
+        "ready_or_cooking",
+        "holding_dish",
+        "unknown_or_complementary",
+        "reward_or_delivery_nearby",
+        "coordinate",
+        "complementary",
+        "roles",
+        "soup",
+        "delivery"
+      ],
+      "content": "Coordinate complementary roles so soup delivery happens while the teammate maintains forward progress on the next cooking cycle.",
+      "code_hint": [
+        "pickup_dish -> fill_dish_with_soup -> deliver_soup",
+        "delivery_agent: pickup_dish -> fill_dish_with_soup -> deliver_soup",
+        "deliver_soup"
+      ],
+      "stats": {
+        "support_count": 1,
+        "utility": 0.65,
+        "confidence": 0.65
+      }
+    }
+  ],
+  "episodes": [
+    2,
+    3,
+    4
+  ],
+  "edges": [
+    {
+      "edge_id": "edge__forced_coordination_post_delivery_restart_wait_for_counter_supply__prerequisite__forced_coordinated_delivery_pipeline",
+      "source": "forced_coordination_post_delivery_restart_wait_for_counter_supply",
+      "target": "forced_coordinated_delivery_pipeline",
+      "edge_type": "prerequisite",
+      "confidence": 0.78,
+      "rationale": "Node A specifies how Player 0 should restart the pipeline immediately after a delivery in forced_coordination: wait for the teammate to supply an onion or dish on the counter, then pick it up to continue. This post-delivery restart behavior enables the next cooking/delivery cycle, which is the broader coordinated dish-delivery pipeline described in Node B. Without correctly restarting and resupplying after each delivery (A), the ongoing dish delivery coordination (B) cannot proceed smoothly. The reverse (B as prerequisite for A) is weaker, since A is explicitly about what to do after B’s delivery event has just occurred.",
+      "evidence": {
+        "shared_keywords": [
+          "delivery_event",
+          "dish_delivery",
+          "forced_coordination",
+          "proagent-proagent",
+          "reward_or_delivery_nearby"
+        ],
+        "context_overlap": [
+          "agent_pair",
+          "layout",
+          "progress_status"
+        ],
+        "code_hint_overlap": [
+          "deliver_soup",
+          "fill_dish_with_soup",
+          "pickup_dish"
+        ]
+      },
+      "stats": {
+        "support_count": 2
+      }
+    }
+  ],
+  "domain": {
+    "layout": "forced_coordination",
+    "p0_algo": "ProAgent",
+    "p1_algo": "ProAgent",
+    "agent_pair": "ProAgent-ProAgent",
+    "domain_id": "forced_coordination__ProAgent__ProAgent"
+  }
+}

@@ -117,7 +117,11 @@ class ProMediumLevelAgent(ProAgent):
 			use_skill_edges=True,
 			skill_edge_expansion_hops=1,
 			skill_edge_max_expanded=4,
-	):
+			use_layout_functions=False,
+			planner_io_print=True,
+			lite_scoring=False,
+			lite_planner_io_print=False,
+		):
 		super().__init__(model=model)
 
 		self.trace = True 
@@ -129,6 +133,19 @@ class ProMediumLevelAgent(ProAgent):
 		
 		self.out_dir = outdir 
 		self.agent_index = agent_index
+		self.use_layout_functions = bool(use_layout_functions)
+		self.lite_scoring = bool(lite_scoring)
+		if self.lite_scoring:
+			# Lite mode: never enable belief revision (research-only path).
+			self.belief_revision = False
+		self.planner_io_print = bool(planner_io_print) and not self.lite_scoring
+		self.lite_planner_io_print = bool(lite_planner_io_print) and self.lite_scoring
+		self._counter_has_onion = None
+		self._counter_has_dish = None
+		self._lite_coord_board = None
+		self._lite_fc_help_attempts = 0
+		self._lite_fc_help_sent = False
+		self.planner_prompt_path = None
 
 		self.prompt_level = prompt_level
 		self.belief_revision = belief_revision
@@ -167,9 +184,12 @@ class ProMediumLevelAgent(ProAgent):
 
 		self.current_ml_action = None
 		self.current_ml_action_steps = 0
+		self.lite_stuck_timeout_steps = 10
+		self._lite_stuck_hint = None
 		self.time_to_wait = 0
 		self.possible_motion_goals = None
 		self.pot_id_to_pos = []
+		self._last_skill_retrieval = {}
 
 		# Per-episode logs for Skill Graph evidence export (see episode_logging/episode_recorder.py)
 		self.episode_llm_log = []
@@ -267,7 +287,9 @@ class ProMediumLevelAgent(ProAgent):
 				f"For dual ProAgent use --prompt_level l2-ap, or add prompts under prompts/gpt/planner/{self.prompt_level}/."
 			)
 
-		# print(prompt_file)
+		if module_name == "planner":
+			self.planner_prompt_path = prompt_file
+
 		with open(prompt_file, "r") as f:
 			if file_type == 'json':
 				messages = json.load(f)
@@ -291,23 +313,32 @@ class ProMediumLevelAgent(ProAgent):
 		self.prev_state = None
 		self.current_ml_action = None
 		self.current_ml_action_steps = 0
+		self._lite_stuck_hint = None
 		self.time_to_wait = 0
 		self.possible_motion_goals = None
 		self.current_timestep = 0
 		self.teammate_ml_actions_dict = {}
 		self.teammate_intentions_dict = {}
+		self._lite_fc_help_attempts = 0
+		self._lite_fc_help_sent = False
 		self.episode_llm_log = []
 		self.episode_decision_log = []
 		self.episode_controller_log = []
 		self.episode_belief_log = []
 		self._skill_last_delivery_timestep = None
 		self._skill_last_failure_reason = None
+		self._last_skill_retrieval = {}
 
 	def belief_revision_active(self):
 		return self.prompt_level == "l3-aip" and bool(self.belief_revision)
 
 	def _append_belief_log(self, timestep, event, extra=None):
 		"""Record belief / intention-tracking state (active only under l3-aip + -br true)."""
+		if not self.belief_revision_active() and event in (
+			"intention_inferred",
+			"belief_mismatch_observed",
+		):
+			return
 		entry = {
 			"timestep": timestep,
 			"event": event,
@@ -358,7 +389,156 @@ class ProMediumLevelAgent(ProAgent):
 		self.planner = self.create_gptmodule("planner", retrival_method=self.retrival_method, K=self.K)
 		self.explainer = self.create_gptmodule("explainer", retrival_method='recent_k', K=self.K)
 
-		print(self.planner.instruction_head_list[0]['content'])
+		print(
+			f"[Planner] P{self.agent_index} system prompt file: {self.planner_prompt_path}"
+		)
+		if self.lite_scoring: 
+			# Replace the verbose research-mode system prompt with a tiny one;
+			# all binding rules are embedded in the per-call lite user prompt.
+			self.planner.instruction_head_list = [{
+				"role": "system",
+				"content": (
+					"You are a lite Overcooked middle-level planner. "
+					"Each request gives you the current scene and binding priority "
+					"rules. Output EXACTLY one MLA, formatted as "
+					"'Plan for Player N: \"<mla>\"' on a single line. "
+					"Never include analysis, JSON, or extra text."
+				),
+			}]
+			self.planner.dialog_history_list = []
+			print(f"[LiteScoring] P{self.agent_index} planner system prompt overridden (minimal).")
+
+	def _print_planner_io(
+		self,
+		ts,
+		*,
+		role_prompt,
+		belief_prompt,
+		state_only_prompt,
+		skill_suffix,
+		combined_user_prompt,
+		messages_sent,
+		raw_response,
+		ml_action,
+	):
+		"""Structured Planner I/O for prompt tuning (terminal)."""
+		if not self.planner_io_print:
+			return
+		bar = "=" * 76
+		print(f"\n{bar}")
+		print(
+			f"[Planner I/O] player={self.agent_index} scene={ts} "
+			f"prompt_level={self.prompt_level} "
+			f"belief={'on' if self.belief_revision_active() else 'off'}"
+		)
+		print(f"system_prompt_file: {self.planner_prompt_path}")
+		print(bar)
+		print("\n--- (A) SYSTEM (fixed rules + examples; edit the file above) ---\n")
+		if messages_sent:
+			sys_msg = next((m for m in messages_sent if m.get("role") == "system"), None)
+			if sys_msg:
+				content = sys_msg.get("content") or ""
+				if len(content) > 2400:
+					print(content[:2400])
+					print(f"\n... [system truncated, {len(content)} chars total; see file] ...\n")
+				else:
+					print(content)
+		print("\n--- (B) USER message parts (dynamic; appended each GPT call) ---\n")
+		if role_prompt:
+			print("[B1 layout_function]\n", role_prompt.strip(), sep="")
+		else:
+			print("[B1 layout_function] (none)")
+		if belief_prompt:
+			print("\n[B2 belief / teammate intention]\n", belief_prompt.strip(), sep="")
+		else:
+			print("\n[B2 belief] (disabled — l2-ap or -br false)")
+		print("\n[B3 state_scene]\n", (state_only_prompt or "").strip(), sep="")
+		if skill_suffix:
+			print("\n[B4 skill_injection]\n", skill_suffix.strip(), sep="")
+		print("\n--- (C) FULL user message sent to API (B1+B2+B3+B4) ---\n")
+		print(combined_user_prompt)
+		if messages_sent and len(messages_sent) > 2:
+			print(
+				f"\n--- (D) dialog cache: {len(messages_sent) - 2} prior user/assistant turn(s) before (C) ---"
+			)
+			for m in messages_sent[1:-1]:
+				role = m.get("role", "?")
+				body = (m.get("content") or "")[:400]
+				print(f"  [{role}] {body}{'...' if len(m.get('content') or '') > 400 else ''}")
+		print(f"\n{bar}")
+		print("--- (E) GPT raw response ---\n")
+		print(raw_response)
+		print(f"\n--- (F) Parser -> env executes this ---\n")
+		print(f"executor_ml_action: {ml_action}")
+		print(f"{bar}\n")
+
+	def _print_lite_planner_io(
+		self,
+		ts,
+		*,
+		prompt: str,
+		partner_plan,
+		partner_block: str,
+		raw_response: str,
+		proposed: str,
+		final_str: str,
+		correction_reason,
+		legal_retry_raw_response=None,
+		legal_retry_proposed=None,
+		retry_raw_response=None,
+		retry_proposed=None,
+		retry_correction_reason=None,
+		coord_reason=None,
+		source: str = "lite_generate_ml_action",
+		skill_retrieval_log=None,
+	):
+		"""Terminal trace for dual-ProAgent lite Planner (P0 then P1 per scene)."""
+		if not self.lite_planner_io_print:
+			return
+		bar = "=" * 78
+		print(f"\n{bar}")
+		print(
+			f"[LitePlanner] scene={ts} player=P{self.agent_index} "
+			f"source={source} skill_injection="
+			f"{'on' if self.use_skill_node else 'off'}"
+		)
+		if skill_retrieval_log:
+			injected = skill_retrieval_log.get("injected")
+			node_id = skill_retrieval_log.get("retrieved_node_id")
+			print(
+				f"--- Skill retrieval --- injected={injected} "
+				f"node_id={node_id} reason={skill_retrieval_log.get('reason')}"
+			)
+		if partner_plan:
+			print(
+				f"--- Teammate plan on board (P{1 - self.agent_index}) ---\n"
+				f"  action: {partner_plan.get('final_action')}\n"
+				f"  held:   {partner_plan.get('self_held')}"
+			)
+		elif partner_block.strip():
+			print("--- Teammate plan on board ---\n" + partner_block.strip())
+		else:
+			print("--- Teammate plan on board --- (none; P0 has not published this scene yet)")
+		print(f"\n--- User prompt ({len(prompt)} chars) ---\n{prompt}")
+		print(f"\n--- GPT raw ---\n{raw_response}")
+		if legal_retry_raw_response:
+			print(f"\n--- GPT legal retry ---\n{legal_retry_raw_response}")
+		if retry_raw_response:
+			print(f"\n--- GPT post-correct retry ---\n{retry_raw_response}")
+		print("\n--- MLA pipeline ---")
+		print(f"  proposed:           {proposed}")
+		if legal_retry_proposed is not None:
+			print(f"  legal_retry:        {legal_retry_proposed}")
+		if retry_proposed is not None:
+			print(f"  post_correct_retry: {retry_proposed}")
+		if correction_reason:
+			print(f"  after lite_correct: ({correction_reason})")
+		if retry_correction_reason:
+			print(f"  after retry:        ({retry_correction_reason})")
+		if coord_reason:
+			print(f"  after coord_yield:  ({coord_reason})")
+		print(f"  final (published):  {final_str}")
+		print(f"{bar}\n")
 
 	def generate_layout_prompt(self):
 		layout_prompt_dict = {
@@ -475,17 +655,20 @@ class ProMediumLevelAgent(ProAgent):
 				if i not in count_states:        
 					kitchen_state_prompt += f'No counters have {i}. ' 
 
-		if self.layout == 'forced_coordination': 
-			teammate_state_prompt = ""
 		return (self.layout_prompt + time_prompt + ego_state_prompt +
 				teammate_state_prompt + kitchen_state_prompt)
 
 	def generate_belief_prompt(self):
 		ego_id = self.agent_index
-		intention_prompt = f"All <Player {ego_id}> infered intentions about <Player {1-ego_id}>: {self.teammate_intentions_dict}.\n"
-		real_behavior_prompt = f"<Player {1-ego_id}> real behaviors: {self.teammate_ml_actions_dict}.\n"
-		belief_prompt = intention_prompt + real_behavior_prompt
-		return belief_prompt
+		other_id = 1 - ego_id
+		intention_prompt = (
+			f"<Player {ego_id}> inferred intentions for <Player {other_id}> "
+			f"(by scene): {self.teammate_intentions_dict}.\n"
+		)
+		real_behavior_prompt = (
+			f"<Player {other_id}> completed MLAs (observed): {self.teammate_ml_actions_dict}.\n"
+		)
+		return intention_prompt + real_behavior_prompt
 	
 	##################
 	'''
@@ -502,6 +685,7 @@ class ProMediumLevelAgent(ProAgent):
 		# otherwise, s_t will just record None,
 		# and we here check this information and store it into proagent
 		self.current_timestep = state.timestep
+		self._update_counter_supply(state)
 		if state.ml_actions[1-self.agent_index] != None:
 			observed = state.ml_actions[1-self.agent_index]
 			ts_key = str(self.current_timestep - 1)
@@ -518,6 +702,9 @@ class ProMediumLevelAgent(ProAgent):
 					},
 				)
 
+		if self.lite_scoring:
+			self._lite_maybe_abort_stuck_mla(state)
+
 		# if current ml action does not exist, generate a new one
 		if self.current_ml_action is None:
 			self.current_ml_action = self.generate_ml_action(state)
@@ -530,34 +717,55 @@ class ProMediumLevelAgent(ProAgent):
 				self.generate_success_feedback(state)
 				self.current_ml_action = self.generate_ml_action(state)
 
-		count = 0
-		while not self.validate_current_ml_action(state):
-			self._skill_last_failure_reason = "validation_failed_pending"
-			self.episode_decision_log.append({
-				"timestep": self.current_timestep,
-				"event": "validation_failed",
-				"failed_skill": self.current_ml_action,
-				"retry_count": count,
-			})
-			self.trace = False
-			self.generate_failure_feedback(state)
-			self.current_ml_action = self.generate_ml_action(state)
-			
-			count += 1
-			if count > 3:
-				self.current_ml_action = "wait(1)"
-				self.time_to_wait = 1
+		if self.lite_scoring:
+			# Lite mode: skip Explainer loop. At most ONE local correction;
+			# anything still invalid falls through to wait(1).
+			if not self.validate_current_ml_action(state):
 				self.episode_decision_log.append({
 					"timestep": self.current_timestep,
-					"event": "validation_gave_up",
-					"fallback_ml_action": "wait(1)",
+					"event": "lite_validation_failed",
+					"failed_skill": self.current_ml_action,
+				})
+				self.current_ml_action = self._lite_replan_after_invalid(state)
+				if not self.validate_current_ml_action(state):
+					self.current_ml_action = "wait(1)"
+					self._sync_wait_timer(self.current_ml_action)
+					self.episode_decision_log.append({
+						"timestep": self.current_timestep,
+						"event": "lite_validation_gave_up",
+						"fallback_ml_action": "wait(1)",
+					})
+		else:
+			count = 0
+			while not self.validate_current_ml_action(state):
+				self._skill_last_failure_reason = "validation_failed_pending"
+				self.episode_decision_log.append({
+					"timestep": self.current_timestep,
+					"event": "validation_failed",
+					"failed_skill": self.current_ml_action,
 					"retry_count": count,
 				})
+				self.trace = False
+				self.generate_failure_feedback(state)
+				self.current_ml_action = self.generate_ml_action(state)
+
+				count += 1
+				if count > 3:
+					self.current_ml_action = "wait(1)"
+					self._sync_wait_timer(self.current_ml_action)
+					self.episode_decision_log.append({
+						"timestep": self.current_timestep,
+						"event": "validation_gave_up",
+						"fallback_ml_action": self.current_ml_action,
+						"retry_count": count,
+					})
 
 		
 		self.trace = True 
 		current_motion_goal = None
 		if "wait" in self.current_ml_action:
+			if self.time_to_wait <= 0:
+				self._sync_wait_timer(self.current_ml_action)
 			self.current_ml_action_steps += 1
 			self.time_to_wait -= 1
 			lis_actions = self.mdp.get_valid_actions(state.players[self.agent_index])
@@ -619,9 +827,15 @@ class ProMediumLevelAgent(ProAgent):
 
 		self.prev_state = state
 		if chosen_action is None:
+			# No motion goal could be planned for current MLA; fall back to wait.
 			self.current_ml_action = "wait(1)"
-			self.time_to_wait = 1
+			self._sync_wait_timer(self.current_ml_action)
 			chosen_action = Action.STAY
+			self.episode_decision_log.append({
+				"timestep": self.current_timestep,
+				"event": "no_motion_goal_fallback",
+				"fallback_ml_action": self.current_ml_action,
+			})
 		self.current_ml_action_steps += 1
 
 		self.episode_controller_log.append({
@@ -689,29 +903,7 @@ class ProMediumLevelAgent(ProAgent):
 			ml_action='wait(1)'  
 			action_string = ml_action
 		if "wait" in action_string:
-			
-			def parse_wait_string(s):
-				# Check if it's just "wait"
-				if s == "wait":
-					return 1
-
-				# Remove 'wait' and other characters from the string
-				s = s.replace('wait', '').replace('(', '').replace(')', '').replace('"', '').replace('.', '') 
-
-				# If it's a number, return it as an integer
-				if s.isdigit():
-					return int(s)
-
-				# If it's not a number, return a default value or raise an exception
-				return 1
-			if self.layout == 'forced_coordination': 
-				# 这里可以改一下试试 
-				self.time_to_wait = max(3, parse_wait_string(action_string))
-			else: 
-				self.time_to_wait = parse_wait_string(action_string)    
-			# print(ml_action) 
-			# print(self.time_to_wait) 
-			
+			self._sync_wait_timer(action_string)
 			ml_action = f"wait({self.time_to_wait})"
 
 		else:
@@ -737,30 +929,36 @@ class ProMediumLevelAgent(ProAgent):
 		Effectively, will return a list of all possible locations Y in which the selected
 		medium level action X can be performed.
 		"""
+		if self.lite_scoring:
+			return self._lite_generate_ml_action(state)
 		ts = getattr(state, "timestep", self.current_timestep)
-		if self.belief_revision_active():
-			belief_prompt = self.generate_belief_prompt()
-		else:
-			belief_prompt = ''
+		belief_prompt = self.generate_belief_prompt() if self.belief_revision_active() else ""
 		state_only_prompt = self.generate_state_prompt(state)
 		skill_suffix, skill_retrieval_log = self._build_skill_memory_injection(state)
-		state_prompt = belief_prompt + state_only_prompt + skill_suffix
+		self._last_skill_retrieval = skill_retrieval_log or {}
+
+		role_prompt = ""
+		if self.use_layout_functions and self.layout:
+			from proagent.layout_player_functions import format_layout_function_prompt
+
+			role_prompt = format_layout_function_prompt(
+				self.layout, self.agent_index if self.agent_index is not None else 0
+			)
+
+		state_prompt = role_prompt + belief_prompt + state_only_prompt + skill_suffix
 		self._append_belief_log(
 			ts,
 			"planner_observation",
 			extra={
 				"belief_prompt": belief_prompt,
+				"role_prompt": role_prompt,
+				"use_layout_functions": self.use_layout_functions,
+				"layout": self.layout,
 				"state_prompt": state_only_prompt,
 				"skill_retrieval": skill_retrieval_log,
 				"combined_observation_prompt": state_prompt,
 			},
 		)
-
-		print(f"\n\n### Observation module to GPT\n")   
-		print(f"{state_prompt}")
-		if skill_retrieval_log.get("injected"):
-			print(f"\n[SkillNode] injected {skill_retrieval_log.get('retrieved_node_id')} "
-				  f"(score={skill_retrieval_log.get('retrieval_score')})")
 
 		state_message = {"role": "user", "content": state_prompt}
 		self.planner.current_user_message = state_message
@@ -770,24 +968,17 @@ class ProMediumLevelAgent(ProAgent):
 			key=self.openai_api_key(),
 			api_base=self.openai_api_base_url(),
 			stop=None,
-			trace=self.trace
+			trace=self.trace,
 		)
 		if isinstance(response, str) and 'Scene' in response:
 			response = response.split('Scene')[0].strip()
-		
+
 		if 'wait' not in response:
-			self.planner.add_msg_to_dialog_history(state_message) 
+			self.planner.add_msg_to_dialog_history(state_message)
 			self.planner.add_msg_to_dialog_history({"role": "assistant", "content": response})
-		
-		print(f"\n\n\n### GPT Planner module\n")   
-		print("====== GPT Query ======")
-		print(response)  
 
-
-		print("\n===== Parser =====\n")
-		## specific for prompt need intention
-		if self.prompt_level == "l3-aip":
-			generated_intention = self.parse_ml_action(response, 1-self.agent_index)
+		if self.prompt_level == "l3-aip" and self.belief_revision_active():
+			generated_intention = self.parse_ml_action(response, 1 - self.agent_index)
 			self.teammate_intentions_dict[str(self.current_timestep)] = generated_intention
 			self._append_belief_log(
 				ts,
@@ -798,17 +989,14 @@ class ProMediumLevelAgent(ProAgent):
 					"planner_raw_response": response,
 				},
 			)
-			print(f"Intention for Player {1 - self.agent_index}: {generated_intention}")  
-			# if str(self.current_timestep) in self.teammate_intentions_dict:   
-			# 	self.teammate_intentions_dict[str(self.current_timestep)].append(generated_intention)
-			# else: 
-			# 	self.teammate_intentions_dict[str(self.current_timestep)] = [] 
-			# 	self.teammate_intentions_dict[str(self.current_timestep)].append(generated_intention) 
 
 		ml_action = self.parse_ml_action(response, self.agent_index)
-		teammate_intention = None
-		if self.prompt_level == "l3-aip":
-			teammate_intention = self.teammate_intentions_dict.get(str(self.current_timestep))
+		self._sync_wait_timer(ml_action)
+		teammate_intention = (
+			self.teammate_intentions_dict.get(str(self.current_timestep))
+			if self.belief_revision_active()
+			else None
+		)
 
 		if "wait" not in ml_action:
 			self.planner.add_msg_to_dialog_history({"role": "assistant", "content": ml_action})
@@ -823,17 +1011,16 @@ class ProMediumLevelAgent(ProAgent):
 				"state_prompt": state_only_prompt,
 				"skill_retrieval": skill_retrieval_log,
 				"messages": messages_sent,
-				# backward-compatible aliases
 				"prompt": state_prompt,
 			},
 			output_payload={
 				"raw_text": response,
-				"parsed_ml_action": ml_action,
+				"final_ml_action": ml_action,
 				"teammate_intention": teammate_intention,
 				"response": response,
 			},
 			extra={
-				"parsed_ml_action": ml_action,
+				"final_ml_action": ml_action,
 				"current_ml_action": ml_action,
 				"skill_retrieval": skill_retrieval_log,
 			},
@@ -841,13 +1028,572 @@ class ProMediumLevelAgent(ProAgent):
 		self.episode_decision_log.append({
 			"timestep": ts,
 			"event": "planner_decision",
-			"parsed_ml_action": ml_action,
+			"final_ml_action": ml_action,
 			"prompt_level": self.prompt_level,
 		})
-		
-		print(f"Player {self.agent_index}: {ml_action}")
+
+		self._print_planner_io(
+			ts,
+			role_prompt=role_prompt,
+			belief_prompt=belief_prompt,
+			state_only_prompt=state_only_prompt,
+			skill_suffix=skill_suffix,
+			combined_user_prompt=state_prompt,
+			messages_sent=messages_sent,
+			raw_response=response,
+			ml_action=ml_action,
+		)
+
 		self.current_ml_action_steps = 0
 		return ml_action
+
+	def _parse_wait_duration(self, action_string: str) -> int:
+		from proagent.wait_utils import parse_wait_duration
+
+		return parse_wait_duration(action_string)
+
+	def _sync_wait_timer(self, ml_action: str) -> None:
+		from proagent.wait_utils import sync_wait_timer
+
+		sync_wait_timer(self, ml_action)
+
+	# ------------------------------------------------------------------
+	# Lite scoring mode helpers
+	# ------------------------------------------------------------------
+	def set_lite_coordination_board(self, board) -> None:
+		"""Attach shared lite planner board (dual ProAgent, set from main.py)."""
+		self._lite_coord_board = board
+
+	def _update_counter_supply(self, state) -> None:
+		"""Refresh self._counter_has_onion / _counter_has_dish each scene (lite mode FC rule)."""
+		try:
+			from proagent.lite_scoring_controller import compute_counter_supply
+			info = compute_counter_supply(state, self.mdp, self.mlam, self.agent_index)
+		except Exception:
+			info = {"counter_has_onion": None, "counter_has_dish": None}
+		self._counter_has_onion = info.get("counter_has_onion")
+		self._counter_has_dish = info.get("counter_has_dish")
+
+	_LITE_STUCK_HINT_DEFAULT = (
+		"Previous MLA got stuck for too long. "
+		"Do not repeat the same stuck action. "
+		"If holding dish and soup is not ready, wait or place it down. "
+		"If soup is ready and you hold dish, fill. "
+		"If holding soup, deliver. "
+		"Avoid choosing the same contested action as teammate."
+	)
+
+	def _lite_maybe_abort_stuck_mla(self, state) -> bool:
+		"""Lite-only: cancel a long-running incomplete MLA and replan (no Explainer)."""
+		if not self.lite_scoring or self.current_ml_action is None:
+			return False
+		if self.current_ml_action_steps < self.lite_stuck_timeout_steps:
+			return False
+		if self.check_current_ml_action_done(state):
+			return False
+
+		from proagent.overcooked_state_adapter import (
+			build_joint_state,
+			extract_multi_pot_status,
+		)
+
+		previous_ml_action = self.current_ml_action
+		steps = self.current_ml_action_steps
+		joint = build_joint_state(state, self.agent_index, mdp=self.mdp)
+		multi_pot = extract_multi_pot_status(state, mdp=self.mdp)
+		ts = getattr(state, "timestep", self.current_timestep)
+		self.episode_decision_log.append({
+			"timestep": ts,
+			"event": "lite_stuck_timeout",
+			"previous_ml_action": previous_ml_action,
+			"current_ml_action_steps": steps,
+			"self_held": joint.self_held,
+			"partner_held": joint.partner_held,
+			"pot_status": {
+				"num_ready": multi_pot.num_ready,
+				"num_cooking": multi_pot.num_cooking,
+				"num_partial": multi_pot.num_partial,
+				"num_empty": multi_pot.num_empty,
+			},
+		})
+		self.current_ml_action = None
+		self.current_ml_action_steps = 0
+		self._lite_stuck_hint = self._LITE_STUCK_HINT_DEFAULT
+		self.current_ml_action = self.generate_ml_action(state)
+		return True
+
+	def _lite_fc_help_message(self, joint, multi_pot):
+		"""Natural-language one-shot request after repeated FC blocked attempts."""
+		if (self.layout or "") != "forced_coordination" or self.agent_index != 0:
+			self._lite_fc_help_attempts = 0
+			self._lite_fc_help_sent = False
+			return None
+		blocked = (
+			joint.self_held == "none"
+			and bool(multi_pot and multi_pot.num_ready > 0)
+			and self._counter_has_dish is False
+		)
+		if not blocked:
+			self._lite_fc_help_attempts = 0
+			self._lite_fc_help_sent = False
+			return None
+		self._lite_fc_help_attempts += 1
+		if self._lite_fc_help_attempts < 3 or self._lite_fc_help_sent:
+			return None
+		self._lite_fc_help_sent = True
+		return (
+			"I cannot get a dish from my side right now. "
+			"Please pick up a dish and place it on the shared counter."
+		)
+
+	def _lite_prompt_with_skill(self, state, base_prompt: str):
+		"""Append B4 skill-graph block to a lite scoring user prompt."""
+		skill_suffix, skill_log = self._build_skill_memory_injection(state)
+		self._last_skill_retrieval = skill_log or {}
+		if skill_suffix:
+			return base_prompt.rstrip() + skill_suffix, skill_log
+		return base_prompt, skill_log
+
+	def _lite_generate_ml_action(self, state):
+		"""Lite mode: legal-action prompt + hard-error replan + lite_correct_action."""
+		from proagent.lite_coordination import (
+			format_partner_message_block,
+			format_partner_plan_block,
+			resolve_lite_partner_conflict,
+		)
+		from proagent.lite_scoring_prompt import (
+			build_lite_planner_legal_retry,
+			build_lite_retry_prompt,
+			build_lite_scoring_prompt,
+		)
+		from proagent.lite_scoring_controller import (
+			lite_correct_action,
+			lite_explain_hard_illegal,
+			lite_is_hard_illegal,
+		)
+		from proagent.overcooked_action_types import (
+			canonicalize_ml_action,
+			ml_action_to_executor_string,
+		)
+		from proagent.overcooked_state_adapter import (
+			build_joint_state,
+			extract_multi_pot_status,
+		)
+
+		ts = getattr(state, "timestep", self.current_timestep)
+		joint = build_joint_state(state, self.agent_index, mdp=self.mdp)
+		multi_pot = extract_multi_pot_status(state, mdp=self.mdp)
+		partner_plan = None
+		partner_block = ""
+		partner_message_block = ""
+		if self._lite_coord_board is not None:
+			partner_plan = self._lite_coord_board.get_partner_plan(
+				ts, self.agent_index
+			)
+			partner_block = format_partner_plan_block(
+				partner_plan, 1 - self.agent_index
+			)
+			partner_message_block = format_partner_message_block(
+				partner_plan, 1 - self.agent_index
+			)
+		stuck_hint = self._lite_stuck_hint
+		base_prompt = build_lite_scoring_prompt(
+			self.layout,
+			self.agent_index,
+			joint,
+			multi_pot,
+			counter_has_onion=self._counter_has_onion,
+			counter_has_dish=self._counter_has_dish,
+			timestep=ts,
+			partner_plan_block=partner_block,
+			partner_message_block=partner_message_block,
+			stuck_hint=stuck_hint,
+		)
+		prompt, skill_retrieval_log = self._lite_prompt_with_skill(state, base_prompt)
+		if stuck_hint:
+			self._lite_stuck_hint = None
+		# Keep planner stateless: no dialog cache pollution in lite mode.
+		self.planner.dialog_history_list = []
+		self.planner.current_user_message = {"role": "user", "content": prompt}
+		response = self.planner.query(
+			key=self.openai_api_key(),
+			api_base=self.openai_api_base_url(),
+			stop=None,
+			trace=True,
+		)
+		if isinstance(response, str) and "Scene" in response:
+			response = response.split("Scene")[0].strip()
+		parsed_raw = self.parse_ml_action(response, self.agent_index)
+		first_proposed = canonicalize_ml_action(parsed_raw)
+		proposed = first_proposed
+		# coordination_ring only: minimal scoring-chain corrector (other layouts stay pure-LLM)
+		skip_lite_correct = (self.layout or "") != "coordination_ring"
+		legal_retry_prompt = None
+		legal_retry_response = None
+		legal_retry_proposed = None
+		if lite_is_hard_illegal(
+			first_proposed,
+			joint,
+			multi_pot,
+			self.layout or "",
+			self.agent_index,
+			counter_has_onion=self._counter_has_onion,
+			counter_has_dish=self._counter_has_dish,
+		):
+			legal_retry_prompt = build_lite_planner_legal_retry(
+				prompt,
+				illegal_action=ml_action_to_executor_string(first_proposed),
+				explanation=lite_explain_hard_illegal(
+					first_proposed, joint, multi_pot
+				),
+			)
+			self.planner.dialog_history_list = []
+			self.planner.current_user_message = {
+				"role": "user",
+				"content": legal_retry_prompt,
+			}
+			legal_retry_response = self.planner.query(
+				key=self.openai_api_key(),
+				api_base=self.openai_api_base_url(),
+				stop=None,
+				trace=True,
+			)
+			if isinstance(legal_retry_response, str) and "Scene" in legal_retry_response:
+				legal_retry_response = legal_retry_response.split("Scene")[0].strip()
+			legal_retry_raw = self.parse_ml_action(
+				legal_retry_response, self.agent_index
+			)
+			legal_retry_proposed = canonicalize_ml_action(legal_retry_raw)
+			proposed = legal_retry_proposed
+		if skip_lite_correct:
+			final, reason = proposed, None
+		else:
+			final, reason = lite_correct_action(
+				proposed,
+				joint,
+				multi_pot,
+				self.layout or "",
+				self.agent_index,
+				counter_has_onion=self._counter_has_onion,
+				counter_has_dish=self._counter_has_dish,
+			)
+		retry_prompt = None
+		retry_response = None
+		retry_proposed = None
+		retry_reason = None
+		if (not skip_lite_correct) and reason in ("lite_illegal_fallback", "lite_illegal_fallback_wait"):
+			retry_prompt = build_lite_retry_prompt(
+				prompt,
+				invalid_action=proposed.value,
+				correction_reason=reason,
+				held_object=joint.self_held,
+			)
+			self.planner.dialog_history_list = []
+			self.planner.current_user_message = {
+				"role": "user",
+				"content": retry_prompt,
+			}
+			retry_response = self.planner.query(
+				key=self.openai_api_key(),
+				api_base=self.openai_api_base_url(),
+				stop=None,
+				trace=True,
+			)
+			if isinstance(retry_response, str) and "Scene" in retry_response:
+				retry_response = retry_response.split("Scene")[0].strip()
+			retry_raw = self.parse_ml_action(retry_response, self.agent_index)
+			retry_proposed = canonicalize_ml_action(retry_raw)
+			retry_final, retry_reason = lite_correct_action(
+				retry_proposed,
+				joint,
+				multi_pot,
+				self.layout or "",
+				self.agent_index,
+				counter_has_onion=self._counter_has_onion,
+				counter_has_dish=self._counter_has_dish,
+			)
+			final = retry_final
+			reason = retry_reason or "lite_retry_accepted"
+		coord_reason = None
+		if self._lite_coord_board is not None:
+			final, coord_reason = resolve_lite_partner_conflict(
+				final,
+				partner_plan,
+				self.agent_index,
+				joint,
+				multi_pot,
+				layout=self.layout or "",
+			)
+			if coord_reason:
+				reason = coord_reason
+		final_str = ml_action_to_executor_string(final)
+		teammate_message = self._lite_fc_help_message(joint, multi_pot)
+		if self._lite_coord_board is not None:
+			self._lite_coord_board.publish(
+				ts,
+				self.agent_index,
+				final_str,
+				self_held=joint.self_held,
+				teammate_message=teammate_message,
+			)
+		self._sync_wait_timer(final_str)
+		self._print_lite_planner_io(
+			ts,
+			prompt=prompt,
+			partner_plan=partner_plan,
+			partner_block=partner_block,
+			raw_response=response,
+			proposed=first_proposed.value,
+			final_str=final_str,
+			correction_reason=reason if reason and reason != coord_reason else None,
+			legal_retry_raw_response=legal_retry_response,
+			legal_retry_proposed=(
+				legal_retry_proposed.value if legal_retry_proposed else None
+			),
+			retry_raw_response=retry_response,
+			retry_proposed=retry_proposed.value if retry_proposed else None,
+			retry_correction_reason=retry_reason,
+			coord_reason=coord_reason,
+			skill_retrieval_log=skill_retrieval_log,
+		)
+
+		messages_sent = getattr(self.planner, "last_query_messages", None) or []
+		self._append_llm_log(
+			module_name="planner",
+			component_role=(
+				"Lite scoring planner (allowed-list prompt + legal retry + lite_correct)"
+			),
+			timestep=ts,
+			input_payload={
+				"lite_prompt": prompt,
+				"legal_retry_prompt": legal_retry_prompt,
+				"retry_prompt": retry_prompt,
+				"messages": messages_sent,
+				"prompt": prompt,
+				"skill_retrieval": skill_retrieval_log,
+				"partner_plan": partner_plan,
+				"partner_plan_block": partner_block or None,
+				"partner_message_block": partner_message_block or None,
+			},
+			output_payload={
+				"raw_text": response,
+				"parsed_ml_action": parsed_raw,
+				"proposed_ml_action": first_proposed.value,
+				"legal_retry_raw_text": legal_retry_response,
+				"legal_retry_proposed_ml_action": (
+					legal_retry_proposed.value if legal_retry_proposed else None
+				),
+				"retry_raw_text": retry_response,
+				"retry_proposed_ml_action": (
+					retry_proposed.value if retry_proposed else None
+				),
+				"retry_correction_reason": retry_reason,
+				"final_ml_action": final_str,
+				"correction_reason": reason,
+				"response": response,
+			},
+			extra={
+				"lite_scoring": True,
+				"correction_reason": reason,
+				"final_ml_action": final_str,
+				"current_ml_action": final_str,
+			},
+		)
+		self.episode_decision_log.append({
+			"timestep": ts,
+			"event": "lite_planner_decision",
+			"agent_idx": self.agent_index,
+			"layout": self.layout,
+			"self_held": joint.self_held,
+			"partner_held": joint.partner_held,
+			"pot_summary": {
+				"num_ready": multi_pot.num_ready,
+				"num_cooking": multi_pot.num_cooking,
+				"num_partial": multi_pot.num_partial,
+				"num_empty": multi_pot.num_empty,
+			},
+			"counter_has_onion": self._counter_has_onion,
+			"counter_has_dish": self._counter_has_dish,
+			"raw_gpt": response,
+			"proposed_action": first_proposed.value,
+			"legal_retry_raw_gpt": legal_retry_response,
+			"legal_retry_proposed_action": (
+				legal_retry_proposed.value if legal_retry_proposed else None
+			),
+			"retry_raw_gpt": retry_response,
+			"retry_proposed_action": (
+				retry_proposed.value if retry_proposed else None
+			),
+			"final_action": final_str,
+			"correction_reason": reason,
+			"partner_plan": (
+				partner_plan.get("final_action") if partner_plan else None
+			),
+			"teammate_message_sent": teammate_message,
+		})
+		self.current_ml_action_steps = 0
+		return final_str
+
+	def _lite_replan_after_invalid(self, state):
+		"""One-shot Planner repair after validate failure (no Explainer loop)."""
+		from proagent.lite_coordination import (
+			format_partner_message_block,
+			format_partner_plan_block,
+			resolve_lite_partner_conflict,
+		)
+		from proagent.lite_scoring_prompt import (
+			build_lite_retry_prompt,
+			build_lite_scoring_prompt,
+		)
+		from proagent.lite_scoring_controller import lite_correct_action
+		from proagent.overcooked_action_types import (
+			MLAction,
+			canonicalize_ml_action,
+			ml_action_to_executor_string,
+		)
+		from proagent.overcooked_state_adapter import (
+			build_joint_state,
+			extract_multi_pot_status,
+		)
+
+		joint = build_joint_state(state, self.agent_index, mdp=self.mdp)
+		multi_pot = extract_multi_pot_status(state, mdp=self.mdp)
+		ts = getattr(state, "timestep", self.current_timestep)
+		partner_plan = None
+		partner_block = ""
+		partner_message_block = ""
+		if self._lite_coord_board is not None:
+			partner_plan = self._lite_coord_board.get_partner_plan(
+				ts, self.agent_index
+			)
+			partner_block = format_partner_plan_block(
+				partner_plan, 1 - self.agent_index
+			)
+			partner_message_block = format_partner_message_block(
+				partner_plan, 1 - self.agent_index
+			)
+		base_prompt = build_lite_scoring_prompt(
+			self.layout,
+			self.agent_index,
+			joint,
+			multi_pot,
+			counter_has_onion=self._counter_has_onion,
+			counter_has_dish=self._counter_has_dish,
+			timestep=ts,
+			partner_plan_block=partner_block,
+			partner_message_block=partner_message_block,
+		)
+		base_prompt, skill_retrieval_log = self._lite_prompt_with_skill(state, base_prompt)
+		invalid_action = self.current_ml_action or MLAction.UNKNOWN.value
+		retry_prompt = build_lite_retry_prompt(
+			base_prompt,
+			invalid_action=invalid_action,
+			correction_reason="validate_current_ml_action rejected it in the current state",
+			held_object=joint.self_held,
+		)
+		self.planner.dialog_history_list = []
+		self.planner.current_user_message = {
+			"role": "user",
+			"content": retry_prompt,
+		}
+		response = self.planner.query(
+			key=self.openai_api_key(),
+			api_base=self.openai_api_base_url(),
+			stop=None,
+			trace=True,
+		)
+		if isinstance(response, str) and "Scene" in response:
+			response = response.split("Scene")[0].strip()
+		parsed_raw = self.parse_ml_action(response, self.agent_index)
+		proposed = canonicalize_ml_action(parsed_raw)
+		skip_lite_correct = (self.layout or "") != "coordination_ring"
+		if skip_lite_correct:
+			final, reason = proposed, None
+		else:
+			final, reason = lite_correct_action(
+				proposed,
+				joint,
+				multi_pot,
+				self.layout or "",
+				self.agent_index,
+				counter_has_onion=self._counter_has_onion,
+				counter_has_dish=self._counter_has_dish,
+			)
+		coord_reason = None
+		if self._lite_coord_board is not None:
+			final, coord_reason = resolve_lite_partner_conflict(
+				final,
+				partner_plan,
+				self.agent_index,
+				joint,
+				multi_pot,
+				layout=self.layout or "",
+			)
+			if coord_reason:
+				reason = coord_reason
+		final_str = ml_action_to_executor_string(final)
+		teammate_message = self._lite_fc_help_message(joint, multi_pot)
+		if self._lite_coord_board is not None:
+			self._lite_coord_board.publish(
+				ts,
+				self.agent_index,
+				final_str,
+				self_held=joint.self_held,
+				teammate_message=teammate_message,
+			)
+		self._sync_wait_timer(final_str)
+		self._print_lite_planner_io(
+			ts,
+			prompt=retry_prompt,
+			partner_plan=partner_plan,
+			partner_block=partner_block,
+			raw_response=response,
+			proposed=proposed.value,
+			final_str=final_str,
+			correction_reason=reason if reason and reason != coord_reason else None,
+			coord_reason=coord_reason,
+			source="lite_replan_after_invalid",
+			skill_retrieval_log=skill_retrieval_log,
+		)
+		messages_sent = getattr(self.planner, "last_query_messages", None) or []
+		self._append_llm_log(
+			module_name="planner",
+			component_role="Lite validation repair planner (one retry, no Explainer)",
+			timestep=ts,
+			input_payload={
+				"lite_prompt": base_prompt,
+				"retry_prompt": retry_prompt,
+				"messages": messages_sent,
+				"skill_retrieval": skill_retrieval_log,
+				"partner_plan": partner_plan,
+				"partner_plan_block": partner_block or None,
+				"partner_message_block": partner_message_block or None,
+			},
+			output_payload={
+				"raw_text": response,
+				"parsed_ml_action": parsed_raw,
+				"proposed_ml_action": proposed.value,
+				"final_ml_action": final_str,
+				"correction_reason": reason,
+			},
+			extra={
+				"lite_scoring": True,
+				"correction_reason": reason,
+				"final_ml_action": final_str,
+				"current_ml_action": final_str,
+			},
+		)
+		self.episode_decision_log.append({
+			"timestep": ts,
+			"event": "lite_replan_after_invalid",
+			"failed_skill": invalid_action,
+			"raw_gpt": response,
+			"proposed_action": proposed.value,
+			"final_ml_action": final_str,
+			"correction_reason": reason,
+			"teammate_message_sent": teammate_message,
+		})
+		return final_str
 
 	def _build_skill_memory_injection(self, state):
 		"""Retrieve top-1 skill node and format injection block (Planner user prompt only)."""
@@ -970,7 +1716,7 @@ class ProMediumLevelAgent(ProAgent):
 		elif "place_obj_on_counter" in self.current_ml_action:
 			return has_object and len(empty_counter) > 0
 		elif "fill_dish_with_soup" in self.current_ml_action:
-			return has_dish and (soup_ready or soup_cooking)
+			return has_dish and soup_ready
 		elif "deliver_soup" in self.current_ml_action:
 			return has_soup
 		elif "wait" in self.current_ml_action:
@@ -978,8 +1724,6 @@ class ProMediumLevelAgent(ProAgent):
 
 
 	def generate_success_feedback(self, state):
-		success_feedback = f"### Controller Validation\nPlayer {self.agent_index} succeeded at {self.current_ml_action}. \n"
-		print(success_feedback)
 		ts = getattr(state, "timestep", self.current_timestep)
 		completed = self.current_ml_action
 		self.episode_decision_log.append({
@@ -990,10 +1734,19 @@ class ProMediumLevelAgent(ProAgent):
 		})
 		if completed and "deliver_soup" in str(completed):
 			self._skill_last_delivery_timestep = ts
+		if self.lite_scoring:
+			# Lite mode keeps planner stateless; no dialog history append.
+			return
+		success_feedback = f"### Controller Validation\nPlayer {self.agent_index} succeeded at {self.current_ml_action}. \n"
+		print(success_feedback)
 		if 'wait' not in success_feedback:
 			self.planner.add_msg_to_dialog_history({"role": "user", "content": f'Player {self.agent_index} succeeded at {self.current_ml_action}.'})
 		
 	def generate_failure_feedback(self, state):
+		if self.lite_scoring:
+			# Lite mode never invokes Explainer; lite_replan_after_invalid handles
+			# the single retry inside action() instead.
+			return
 		failure_feedback = self.generate_state_prompt(state)
 		failure_feedback += f" Player {self.agent_index} failed at {self.current_ml_action}."
 		failure_feedback += f" Why did Player {self.agent_index} fail ?"     

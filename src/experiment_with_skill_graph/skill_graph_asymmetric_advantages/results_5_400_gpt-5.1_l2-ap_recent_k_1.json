@@ -1,0 +1,31 @@
+{
+    "input": {
+        "layout": "asymmetric_advantages",
+        "p0": "ProAgent",
+        "p1": "ProAgent",
+        "horizon": 400,
+        "episode": 5,
+        "gpt_model": "gpt-5.1",
+        "prompt_level": "l2-ap",
+        "belief_revision": false,
+        "planner_io": false,
+        "skill_graph": true,
+        "use_skill_node": true,
+        "skill_injection_mode": "graph_context",
+        "use_skill_edges": true,
+        "build_skill_edges": true,
+        "lite_scoring": true,
+        "lite_planner_io": true,
+        "log_dir": "/hpc2hdd/home/jchen873/ProAgent/src/experiments/experiment_with_skill_graph/skill_graph_asymmetric_advantages",
+        "note": "consolidated from multiple experiment folders"
+    },
+    "raw_results": [
+        300,
+        340,
+        320,
+        320,
+        320
+    ],
+    "mean_result": 320.0,
+    "consolidation_sources": null
+}
