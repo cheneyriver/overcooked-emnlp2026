@@ -1,4 +1,4 @@
-"""Extract 1-3 case-based skill memory nodes per episode from candidate segments."""
+"""Extract 4-8 diverse case-based skill memory nodes per episode from candidate segments."""
 
 import json
 import os
@@ -11,6 +11,7 @@ from .extract_segments import (
     load_jsonl,
 )
 from .schemas import (
+    ALLOWED_MEMORY_TYPES,
     CONTEXT_KEYS,
     FORBIDDEN_NODE_KEYS,
     MIDDLE_LEVEL_SKILLS,
@@ -19,7 +20,8 @@ from .schemas import (
     make_skill_node,
 )
 
-MAX_NODES_PER_EPISODE = 3
+MIN_NODES_PER_EPISODE = 4
+MAX_NODES_PER_EPISODE = 8
 
 SOUP_CYCLE_HINT = [
     "pickup_onion",
@@ -932,6 +934,9 @@ def prepare_skill_node_for_validation(
         context=ctx,
         content=content,
     )
+    memory_type = normalize_memory_type(node.get("memory_type")) or _infer_memory_type(
+        {"node_id": nid, "content": content, "keywords": keywords}
+    )
 
     if not nid:
         slug = re.sub(r"[^a-z0-9]+", "_", content[:40].lower()).strip("_") or "skill"
@@ -939,14 +944,17 @@ def prepare_skill_node_for_validation(
         nid = f"{prefix}_{slug}"
 
     stats = node.get("stats") if isinstance(node.get("stats"), dict) else empty_stats()
-    return {
-        "node_id": nid,
-        "context": ctx,
-        "keywords": keywords,
-        "content": content,
-        "code_hint": code_hint,
-        "stats": stats,
-    }
+    if memory_type and memory_type not in keywords:
+        keywords.append(memory_type)
+    return make_skill_node(
+        node_id=nid,
+        context=ctx,
+        keywords=keywords,
+        content=content,
+        code_hint=code_hint,
+        stats=stats,
+        memory_type=memory_type,
+    )
 
 
 def validate_and_normalize_nodes(nodes: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -973,6 +981,9 @@ def validate_and_normalize_nodes(nodes: List[Dict[str, Any]]) -> List[Dict[str, 
         stats["support_count"] = max(1, int(stats.get("support_count", 1)))
         stats["utility"] = float(stats["utility"])
         stats["confidence"] = float(min(1.0, max(0.0, stats["confidence"])))
+        memory_type = normalize_memory_type(n.get("memory_type")) or _infer_memory_type(n)
+        if memory_type and memory_type not in keywords:
+            keywords = list(keywords) + [memory_type]
         out.append(
             make_skill_node(
                 node_id=n["node_id"],
@@ -981,6 +992,7 @@ def validate_and_normalize_nodes(nodes: List[Dict[str, Any]]) -> List[Dict[str, 
                 content=content,
                 code_hint=code_hint,
                 stats=stats,
+                memory_type=memory_type,
             )
         )
     return out
@@ -1005,9 +1017,100 @@ def _code_hint_overlap(a: List[str], b: List[str]) -> float:
     return len(sa & sb) / len(sa | sb)
 
 
+def normalize_memory_type(value: Any) -> Optional[str]:
+    """Map LLM memory_type to an allowed category, or None."""
+    if not value:
+        return None
+    raw = str(value).strip().lower().replace("-", "_").replace(" ", "_")
+    aliases = {
+        "scoring": "scoring_skill",
+        "coordination": "coordination_skill",
+        "waiting": "waiting_skill",
+        "wait": "waiting_skill",
+        "transition": "transition_skill",
+        "failure_avoidance": "failure_avoidance_skill",
+        "failure": "failure_avoidance_skill",
+        "recovery": "recovery_skill",
+        "recover": "recovery_skill",
+    }
+    if raw in ALLOWED_MEMORY_TYPES:
+        return raw
+    if raw in aliases:
+        return aliases[raw]
+    if raw.endswith("_skill") and raw in ALLOWED_MEMORY_TYPES:
+        return raw
+    for mt in ALLOWED_MEMORY_TYPES:
+        if mt in raw or raw in mt:
+            return mt
+    return None
+
+
+def _infer_memory_type(node: Dict[str, Any]) -> Optional[str]:
+    """Heuristic fallback when the LLM omits memory_type."""
+    blob = _normalize_text(
+        " ".join(
+            [
+                node.get("node_id") or "",
+                node.get("content") or "",
+                " ".join(node.get("keywords") or []),
+            ]
+        )
+    )
+    if any(x in blob for x in ("recover", "stuck", "stagnat", "restart", "replan")):
+        return "recovery_skill"
+    if any(
+        x in blob
+        for x in (
+            "avoid",
+            "invalid",
+            "wrong_object",
+            "duplicate",
+            "blocking",
+            "precondition",
+            "failure",
+        )
+    ):
+        return "failure_avoidance_skill"
+    if any(x in blob for x in ("wait", "productive_wait", "holding_dish", "cooking")):
+        if "deliver" not in blob and "fill" not in blob:
+            return "waiting_skill"
+    if any(
+        x in blob
+        for x in (
+            "teammate",
+            "complement",
+            "parallel",
+            "coordinate",
+            "while_teammate",
+            "role",
+        )
+    ):
+        return "coordination_skill"
+    if any(
+        x in blob
+        for x in (
+            "after_delivery",
+            "post_delivery",
+            "next_cycle",
+            "transition",
+            "refill",
+            "restart",
+        )
+    ):
+        return "transition_skill"
+    if any(x in blob for x in ("deliver", "fill_dish", "ready", "reward", "scoring")):
+        return "scoring_skill"
+    return None
+
+
 def _node_similarity(a: Dict[str, Any], b: Dict[str, Any]) -> bool:
     if a.get("node_id") == b.get("node_id"):
         return True
+
+    ma = a.get("memory_type")
+    mb = b.get("memory_type")
+    if ma and mb and ma != mb:
+        return False
 
     ca, cb = a.get("context") or {}, b.get("context") or {}
     ctx_keys = ("layout", "agent_pair", "team_phase", "progress_status")
@@ -1098,7 +1201,7 @@ def extract_skill_nodes_from_episode(
     api_error_sleep: float = 5.0,
 ) -> Dict[str, Any]:
     """
-    Load episode logs, extract candidate segments, emit 1-3 case-based skill nodes.
+    Load episode logs, extract candidate segments, emit 4-8 diverse case-based skill nodes.
 
     Segment preparation is rule-based; skill node content is produced by the LLM
     when extraction_mode is "llm" (default). Use extraction_mode="rule_based" only

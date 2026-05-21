@@ -1,0 +1,2030 @@
+{
+  "experiment_dir": "/hpc2hdd/home/jchen873/ProAgent/src/test_entropy/counter_circuit_200_ProAgent_ProAgent_2ep",
+  "source": "per_episode_snapshots",
+  "domain_skill_graph_path": "/hpc2hdd/home/jchen873/ProAgent/src/test_entropy/skill_graph_domains/counter_circuit__ProAgent__ProAgent/skill_graph.json",
+  "domain": {
+    "layout": "counter_circuit",
+    "p0_algo": "ProAgent",
+    "p1_algo": "ProAgent",
+    "agent_pair": "ProAgent-ProAgent",
+    "domain_id": "counter_circuit__ProAgent__ProAgent"
+  },
+  "episode_count": 2,
+  "timeline": [
+    {
+      "episode_id": 0,
+      "total_reward": 80,
+      "new_nodes": [
+        {
+          "node_id": "counter_coordinated_delivery_pipeline",
+          "context": {
+            "layout": "counter_circuit",
+            "agent_pair": "ProAgent-ProAgent",
+            "team_phase": "dish_delivery",
+            "pot_status": "ready_or_cooking",
+            "self_status": "holding_dish",
+            "teammate_status": "unknown_or_complementary",
+            "progress_status": "reward_or_delivery_nearby"
+          },
+          "keywords": [
+            "counter_circuit",
+            "ProAgent-ProAgent",
+            "dish_delivery",
+            "pickup_dish",
+            "fill_dish_with_soup",
+            "deliver_soup",
+            "delivery_event",
+            "ready_or_cooking",
+            "holding_dish",
+            "unknown_or_complementary",
+            "reward_or_delivery_nearby",
+            "coordinate",
+            "complementary",
+            "roles",
+            "soup",
+            "delivery",
+            "coordination_skill"
+          ],
+          "content": "Coordinate complementary roles so soup delivery happens while the teammate maintains forward progress on the next cooking cycle.",
+          "code_hint": [
+            "pickup_dish -> fill_dish_with_soup -> deliver_soup",
+            "delivery_agent: pickup_dish -> fill_dish_with_soup -> deliver_soup",
+            "deliver_soup"
+          ],
+          "stats": {
+            "support_count": 1,
+            "utility": 0.65,
+            "confidence": 0.65
+          },
+          "memory_type": "coordination_skill"
+        }
+      ],
+      "new_node_ids": [
+        "counter_coordinated_delivery_pipeline"
+      ],
+      "new_edges": [],
+      "new_edge_ids": [],
+      "node_count_after": 1,
+      "edge_count_after": 0,
+      "nodes_after_episode": [
+        {
+          "node_id": "counter_coordinated_delivery_pipeline",
+          "context": {
+            "layout": "counter_circuit",
+            "agent_pair": "ProAgent-ProAgent",
+            "team_phase": "dish_delivery",
+            "pot_status": "ready_or_cooking",
+            "self_status": "holding_dish",
+            "teammate_status": "unknown_or_complementary",
+            "progress_status": "reward_or_delivery_nearby"
+          },
+          "keywords": [
+            "counter_circuit",
+            "ProAgent-ProAgent",
+            "dish_delivery",
+            "pickup_dish",
+            "fill_dish_with_soup",
+            "deliver_soup",
+            "delivery_event",
+            "ready_or_cooking",
+            "holding_dish",
+            "unknown_or_complementary",
+            "reward_or_delivery_nearby",
+            "coordinate",
+            "complementary",
+            "roles",
+            "soup",
+            "delivery",
+            "coordination_skill"
+          ],
+          "content": "Coordinate complementary roles so soup delivery happens while the teammate maintains forward progress on the next cooking cycle.",
+          "code_hint": [
+            "pickup_dish -> fill_dish_with_soup -> deliver_soup",
+            "delivery_agent: pickup_dish -> fill_dish_with_soup -> deliver_soup",
+            "deliver_soup"
+          ],
+          "stats": {
+            "support_count": 1,
+            "utility": 0.65,
+            "confidence": 0.65
+          },
+          "memory_type": "coordination_skill"
+        }
+      ],
+      "edges_after_episode": []
+    },
+    {
+      "episode_id": 1,
+      "total_reward": 80,
+      "new_nodes": [
+        {
+          "node_id": "counter_circuit_pipeline_delivery_after_cooking",
+          "context": {
+            "layout": "counter_circuit",
+            "agent_pair": "ProAgent-ProAgent",
+            "team_phase": "dish_delivery",
+            "pot_status": "ready",
+            "self_status": "holding_nothing",
+            "teammate_status": "holding_nothing",
+            "progress_status": "reward_or_delivery_nearby"
+          },
+          "keywords": [
+            "counter_circuit",
+            "scoring_skill",
+            "deliver_soup",
+            "ready_pot",
+            "dish_ready",
+            "pipeline",
+            "high_reward",
+            "timely_delivery",
+            "no_extra_steps",
+            "plate_to_pass",
+            "counter_usage",
+            "ProAgent",
+            "ProAgent-ProAgent",
+            "dish_delivery",
+            "ready",
+            "holding_nothing",
+            "coordination_skill"
+          ],
+          "content": "On counter_circuit, once a pot becomes ready and a teammate has already prepared a dish on a counter, immediately pick up the dish, fill it with soup, and deliver without extra counter placements to preserve the delivery pipeline and reach frequent +20 rewards.",
+          "code_hint": [
+            "pickup_dish",
+            "fill_dish_with_soup",
+            "deliver_soup"
+          ],
+          "stats": {
+            "support_count": 4,
+            "utility": 0.96,
+            "confidence": 0.86
+          },
+          "memory_type": "coordination_skill"
+        },
+        {
+          "node_id": "counter_circuit_role_split_onion_vs_delivery",
+          "context": {
+            "layout": "counter_circuit",
+            "agent_pair": "ProAgent-ProAgent",
+            "team_phase": "parallel_subtask_execution",
+            "pot_status": "cooking_or_full",
+            "self_status": "holding_onion_or_empty",
+            "teammate_status": "holding_dish",
+            "progress_status": "normal_progress"
+          },
+          "keywords": [
+            "counter_circuit",
+            "coordination_skill",
+            "role_split",
+            "onion_runner",
+            "delivery_runner",
+            "parallel_tasks",
+            "pipeline",
+            "repeat_deliveries",
+            "ProAgent_pair",
+            "task_allocation",
+            "high_throughput",
+            "ProAgent-ProAgent",
+            "parallel_subtask_execution",
+            "cooking_or_full",
+            "holding_onion_or_empty",
+            "holding_dish",
+            "failure_avoidance_skill"
+          ],
+          "content": "On counter_circuit with a successful delivery pipeline, maintain role specialization: one agent focuses on keeping the pot supplied (fetching onions and managing cooking), while the other focuses on handling dishes and delivering soup. Avoid both agents converging on the same subtask so that the team can chain deliveries with minimal idle time between +20 rewards.",
+          "code_hint": [
+            "pickup_onion",
+            "put_onion_in_pot",
+            "pickup_dish",
+            "fill_dish_with_soup",
+            "deliver_soup"
+          ],
+          "stats": {
+            "support_count": 7,
+            "utility": 0.8871428571428571,
+            "confidence": 0.89
+          },
+          "memory_type": "failure_avoidance_skill"
+        },
+        {
+          "node_id": "counter_circuit_wait_for_counter_supply_in_forced_role",
+          "context": {
+            "layout": "counter_circuit",
+            "agent_pair": "ProAgent-ProAgent",
+            "team_phase": "awaiting_counter_supply",
+            "pot_status": "needs_onions_or_empty",
+            "self_status": "holding_nothing",
+            "teammate_status": "holding_onion_or_empty",
+            "progress_status": "normal_progress"
+          },
+          "keywords": [
+            "counter_circuit",
+            "waiting_skill",
+            "forced_coordination",
+            "counter_pickup_only",
+            "await_supply",
+            "onion_needed",
+            "dish_needed",
+            "pipeline_stability",
+            "short_wait",
+            "ProAgent",
+            "ProAgent-ProAgent",
+            "awaiting_counter_supply",
+            "needs_onions_or_empty",
+            "holding_nothing",
+            "holding_onion_or_empty",
+            "normal_progress",
+            "coordination_skill"
+          ],
+          "content": "On counter_circuit when restricted to picking up only from counters, if you need an onion or dish but none is currently available on the counters and the teammate is upstream near sources, wait briefly instead of wandering. This maintains the established pipeline timing that yields repeated +20 deliveries.",
+          "code_hint": [
+            "wait(1)"
+          ],
+          "stats": {
+            "support_count": 2,
+            "utility": 0.78,
+            "confidence": 0.72
+          },
+          "memory_type": "coordination_skill"
+        },
+        {
+          "node_id": "counter_circuit_restart_cycle_after_delivery",
+          "context": {
+            "layout": "counter_circuit",
+            "agent_pair": "ProAgent-ProAgent",
+            "team_phase": "post_delivery_restart",
+            "pot_status": "empty_or_reset",
+            "self_status": "holding_nothing",
+            "teammate_status": "holding_nothing",
+            "progress_status": "reward_or_delivery_nearby"
+          },
+          "keywords": [
+            "counter_circuit",
+            "transition_skill",
+            "post_delivery",
+            "restart_cycle",
+            "onion_collection",
+            "keep_pot_busy",
+            "high_throughput",
+            "short_intervals",
+            "delivery_chain",
+            "ProAgent",
+            "ProAgent-ProAgent",
+            "post_delivery_restart",
+            "empty_or_reset",
+            "holding_nothing",
+            "reward_or_delivery_nearby",
+            "right",
+            "recovery_skill"
+          ],
+          "content": "Right after delivering soup on counter_circuit, immediately restart the next cooking cycle instead of idling near the serving window: move toward onions, refill the pot from empty, and then return to dish handling once the pot is cooking so that subsequent +20 deliveries stay closely spaced.",
+          "code_hint": [
+            "pickup_onion",
+            "put_onion_in_pot",
+            "pickup_onion",
+            "put_onion_in_pot"
+          ],
+          "stats": {
+            "support_count": 4,
+            "utility": 0.88,
+            "confidence": 0.78
+          },
+          "memory_type": "recovery_skill"
+        },
+        {
+          "node_id": "counter_circuit_avoid_idle_after_pot_ready",
+          "context": {
+            "layout": "counter_circuit",
+            "agent_pair": "ProAgent-ProAgent",
+            "team_phase": "pot_cooking",
+            "pot_status": "ready",
+            "self_status": "holding_nothing",
+            "teammate_status": "idle_or_unclear",
+            "progress_status": "reward_or_delivery_nearby"
+          },
+          "keywords": [
+            "counter_circuit",
+            "failure_avoidance_skill",
+            "ready_pot",
+            "avoid_idle",
+            "fast_plate",
+            "convert_ready_to_reward",
+            "delivery_focus",
+            "time_efficiency",
+            "ProAgent",
+            "ProAgent-ProAgent",
+            "pot_cooking",
+            "ready",
+            "holding_nothing",
+            "idle_or_unclear",
+            "reward_or_delivery_nearby",
+            "pot"
+          ],
+          "content": "If a pot is ready on counter_circuit and you are near dishes or the pot, avoid standing idle or placing the dish back on counters: immediately pick up a dish, fill it, and deliver so the ready state quickly converts into a +20 reward instead of wasting cooking time.",
+          "code_hint": [
+            "pickup_dish",
+            "fill_dish_with_soup",
+            "deliver_soup"
+          ],
+          "stats": {
+            "support_count": 3,
+            "utility": 0.82,
+            "confidence": 0.76
+          },
+          "memory_type": "failure_avoidance_skill"
+        }
+      ],
+      "new_node_ids": [
+        "counter_circuit_pipeline_delivery_after_cooking",
+        "counter_circuit_role_split_onion_vs_delivery",
+        "counter_circuit_wait_for_counter_supply_in_forced_role",
+        "counter_circuit_restart_cycle_after_delivery",
+        "counter_circuit_avoid_idle_after_pot_ready"
+      ],
+      "new_edges": [
+        {
+          "edge_id": "edge__counter_circuit_avoid_idle_after_pot_ready__co_occurs_with__counter_circuit_pipeline_delivery_after_cooking",
+          "source": "counter_circuit_avoid_idle_after_pot_ready",
+          "target": "counter_circuit_pipeline_delivery_after_cooking",
+          "edge_type": "co_occurs_with",
+          "confidence": 0.68,
+          "rationale": "Both skills describe nearly identical high-level and mid-level behavior—pick up dish, fill, deliver—from a ready pot on counter_circuit with ProAgent-ProAgent. Node B emphasizes failure avoidance (do not idle or put dish back), while Node A emphasizes maintaining a pipeline with a pre-placed dish, but neither clearly enables or fixes the other; they are complementary variations of the same delivery behavior and would often appear together in successful play rather than in a strict prerequisite or improvement relation.",
+          "evidence": {
+            "shared_keywords": [
+              "counter_circuit",
+              "holding_nothing",
+              "proagent",
+              "proagent-proagent",
+              "ready",
+              "ready_pot"
+            ],
+            "context_overlap": [
+              "layout",
+              "agent_pair",
+              "pot_status",
+              "self_status",
+              "progress_status"
+            ],
+            "code_hint_overlap": [
+              "deliver_soup",
+              "fill_dish_with_soup",
+              "pickup_dish"
+            ]
+          },
+          "stats": {
+            "support_count": 1
+          }
+        },
+        {
+          "edge_id": "edge__counter_circuit_pipeline_delivery_after_cooking__prerequisite__counter_coordinated_delivery_pipeline",
+          "source": "counter_circuit_pipeline_delivery_after_cooking",
+          "target": "counter_coordinated_delivery_pipeline",
+          "edge_type": "prerequisite",
+          "confidence": 0.73,
+          "rationale": "Node B describes the baseline micro-skill for efficiently picking up a prepared dish, filling it from a ready pot, and delivering without extra counter placements on counter_circuit. Node A extends this by explicitly coordinating complementary roles so that delivery is integrated into the broader cooking pipeline while the teammate continues the next cycle. Thus, mastering the concrete delivery pipeline in B naturally precedes and enables the higher-level coordinated-role pattern in A. The reverse (A before B) is less plausible, since A assumes the underlying delivery sequence B already works smoothly.",
+          "evidence": {
+            "shared_keywords": [
+              "coordination_skill",
+              "counter_circuit",
+              "deliver_soup",
+              "dish_delivery",
+              "proagent-proagent"
+            ],
+            "context_overlap": [
+              "layout",
+              "agent_pair",
+              "team_phase",
+              "progress_status"
+            ],
+            "code_hint_overlap": [
+              "deliver_soup",
+              "fill_dish_with_soup",
+              "pickup_dish"
+            ]
+          },
+          "stats": {
+            "support_count": 1
+          }
+        },
+        {
+          "edge_id": "edge__counter_circuit_role_split_onion_vs_delivery__prerequisite__counter_coordinated_delivery_pipeline",
+          "source": "counter_circuit_role_split_onion_vs_delivery",
+          "target": "counter_coordinated_delivery_pipeline",
+          "edge_type": "prerequisite",
+          "confidence": 0.76,
+          "rationale": "Node B defines and maintains the stable role split (onion runner vs delivery runner) during parallel subtask execution on counter_circuit. This role specialization is the structural condition that creates a reliable, repeating delivery pipeline. Node A is the coordinated delivery execution for the delivery-role agent (pickup_dish -> fill_dish_with_soup -> deliver_soup) once that pipeline is in place. Without B’s role split and avoidance of both agents converging on the same subtask, A’s coordinated delivery pipeline would break down or be inefficient. Thus B (role split) enables and prepares the conditions for A (coordinated delivery pipeline), making B a prerequisite for A rather than the reverse. They are closely related, but the enabling structure clearly comes from B.",
+          "evidence": {
+            "shared_keywords": [
+              "coordination_skill",
+              "counter_circuit",
+              "holding_dish",
+              "proagent-proagent"
+            ],
+            "context_overlap": [
+              "layout",
+              "agent_pair"
+            ],
+            "code_hint_overlap": [
+              "deliver_soup",
+              "fill_dish_with_soup",
+              "pickup_dish"
+            ]
+          },
+          "stats": {
+            "support_count": 1
+          }
+        },
+        {
+          "edge_id": "edge__counter_circuit_role_split_onion_vs_delivery__prerequisite__counter_circuit_pipeline_delivery_after_cooking",
+          "source": "counter_circuit_role_split_onion_vs_delivery",
+          "target": "counter_circuit_pipeline_delivery_after_cooking",
+          "edge_type": "prerequisite",
+          "confidence": 0.78,
+          "rationale": "Node B establishes the stable division of labor (one agent as onion/pot manager, the other as dish/delivery runner) that creates and maintains the delivery pipeline on counter_circuit. Node A describes executing a specific delivery action within that already-functioning pipeline: when a pot is ready and a dish is prepared on the counter, immediately fill and deliver without extra counter placements. The delivery-runner role from B is what makes A’s behavior consistently available and effective. Thus, role_split_onion_vs_delivery (B) is a prerequisite coordination pattern enabling consistent application of pipeline_delivery_after_cooking (A), rather than the other way around.",
+          "evidence": {
+            "shared_keywords": [
+              "coordination_skill",
+              "counter_circuit",
+              "pipeline",
+              "proagent-proagent"
+            ],
+            "context_overlap": [
+              "layout",
+              "agent_pair"
+            ],
+            "code_hint_overlap": [
+              "deliver_soup",
+              "fill_dish_with_soup",
+              "pickup_dish"
+            ]
+          },
+          "stats": {
+            "support_count": 1
+          }
+        },
+        {
+          "edge_id": "edge__counter_circuit_avoid_idle_after_pot_ready__prerequisite__counter_coordinated_delivery_pipeline",
+          "source": "counter_circuit_avoid_idle_after_pot_ready",
+          "target": "counter_coordinated_delivery_pipeline",
+          "edge_type": "prerequisite",
+          "confidence": 0.7,
+          "rationale": "Node B is a basic failure-avoidance pattern: when a pot is ready and you’re empty-handed, immediately convert it to a delivery by doing pickup_dish → fill_dish_with_soup → deliver_soup, avoiding idle time or putting dishes back. Node A is a higher-level coordinated role strategy where one agent handles delivery while the teammate maintains forward progress on the next cooking cycle. For coordinated delivery in A to work effectively, each agent must already execute the simple, non-idle delivery pipeline B whenever a pot is ready; B is essentially the foundational behavior that A builds on and extends with role coordination. Thus B functions as a prerequisite skill for A rather than merely co-occurring or improving it.",
+          "evidence": {
+            "shared_keywords": [
+              "counter_circuit",
+              "proagent-proagent",
+              "reward_or_delivery_nearby"
+            ],
+            "context_overlap": [
+              "layout",
+              "agent_pair",
+              "progress_status"
+            ],
+            "code_hint_overlap": [
+              "deliver_soup",
+              "fill_dish_with_soup",
+              "pickup_dish"
+            ]
+          },
+          "stats": {
+            "support_count": 1
+          }
+        },
+        {
+          "edge_id": "edge__counter_circuit_avoid_idle_after_pot_ready__co_occurs_with__counter_circuit_role_split_onion_vs_delivery",
+          "source": "counter_circuit_avoid_idle_after_pot_ready",
+          "target": "counter_circuit_role_split_onion_vs_delivery",
+          "edge_type": "co_occurs_with",
+          "confidence": 0.7,
+          "rationale": "Both skills describe complementary behaviors in the same layout and team setting: Node A establishes a role split where one agent specializes in delivery, and Node B specifies how to execute delivery efficiently when a pot is ready (avoid idling and immediately plate and deliver). Node A does not strictly enable Node B—agents can avoid idling at a ready pot even without a pre-defined role split—and Node B does not clearly fix a failure specific to role splitting. Instead, they naturally work together in the same delivery pipeline, so co_occurs_with is the best fit.",
+          "evidence": {
+            "shared_keywords": [
+              "counter_circuit",
+              "failure_avoidance_skill",
+              "proagent-proagent"
+            ],
+            "context_overlap": [
+              "layout",
+              "agent_pair"
+            ],
+            "code_hint_overlap": [
+              "deliver_soup",
+              "fill_dish_with_soup",
+              "pickup_dish"
+            ]
+          },
+          "stats": {
+            "support_count": 1
+          }
+        },
+        {
+          "edge_id": "edge__counter_circuit_avoid_idle_after_pot_ready__co_occurs_with__counter_circuit_restart_cycle_after_delivery",
+          "source": "counter_circuit_avoid_idle_after_pot_ready",
+          "target": "counter_circuit_restart_cycle_after_delivery",
+          "edge_type": "co_occurs_with",
+          "confidence": 0.68,
+          "rationale": "Both skills address time efficiency on the same layout but at different points in the loop: Node B focuses on quickly converting a ready pot into a delivery, while Node A focuses on immediately restarting the next cooking cycle after that delivery. They are complementary pieces of a high-throughput cycle and often appear together in successful play, but neither is a clear prerequisite for the other (pots can be ready without a just-finished delivery, and restarting the cycle does not directly enable avoiding idle when a pot is ready). There is also no explicit failure or inefficiency in B that A is designed to fix, so 'improves' is not appropriate. Thus 'co_occurs_with' is the best relation.",
+          "evidence": {
+            "shared_keywords": [
+              "counter_circuit",
+              "holding_nothing",
+              "proagent",
+              "proagent-proagent",
+              "reward_or_delivery_nearby"
+            ],
+            "context_overlap": [
+              "layout",
+              "agent_pair",
+              "self_status",
+              "progress_status"
+            ],
+            "code_hint_overlap": []
+          },
+          "stats": {
+            "support_count": 1
+          }
+        },
+        {
+          "edge_id": "edge__counter_circuit_pipeline_delivery_after_cooking__prerequisite__counter_circuit_restart_cycle_after_delivery",
+          "source": "counter_circuit_pipeline_delivery_after_cooking",
+          "target": "counter_circuit_restart_cycle_after_delivery",
+          "edge_type": "prerequisite",
+          "confidence": 0.79,
+          "rationale": "Node A covers the efficient delivery of a ready pot’s soup using an already-prepared dish, while Node B describes what to do immediately after that delivery to restart the cooking cycle. The temporal order is explicit: B occurs right after delivering soup, which is exactly the outcome of A. Successful application of A (timely delivery) sets up the post-delivery state (empty_or_reset pot, both agents holding nothing) in which B becomes applicable. A does not optimize or fix B; instead, it naturally precedes B in the repeated high-throughput loop. Thus A is a prerequisite for B in the delivery→restart cycle, not the other way around.",
+          "evidence": {
+            "shared_keywords": [
+              "counter_circuit",
+              "holding_nothing",
+              "proagent",
+              "proagent-proagent"
+            ],
+            "context_overlap": [
+              "layout",
+              "agent_pair",
+              "self_status",
+              "teammate_status",
+              "progress_status"
+            ],
+            "code_hint_overlap": []
+          },
+          "stats": {
+            "support_count": 1
+          }
+        },
+        {
+          "edge_id": "edge__counter_circuit_restart_cycle_after_delivery__co_occurs_with__counter_circuit_role_split_onion_vs_delivery",
+          "source": "counter_circuit_restart_cycle_after_delivery",
+          "target": "counter_circuit_role_split_onion_vs_delivery",
+          "edge_type": "co_occurs_with",
+          "confidence": 0.7,
+          "rationale": "Both skills support maintaining a high-throughput delivery chain on counter_circuit but address different aspects: Node A enforces ongoing role specialization (onion vs delivery runner) during normal parallel execution, while Node B handles the immediate transition after a delivery to quickly restart cooking. Neither clearly enables the other nor is framed as fixing a failure state of the other; instead they are complementary coordination patterns that are likely to appear together in successful play. Therefore co_occurs_with is more appropriate than prerequisite or improves in either direction.",
+          "evidence": {
+            "shared_keywords": [
+              "counter_circuit",
+              "high_throughput",
+              "proagent-proagent"
+            ],
+            "context_overlap": [
+              "layout",
+              "agent_pair"
+            ],
+            "code_hint_overlap": [
+              "pickup_onion",
+              "put_onion_in_pot"
+            ]
+          },
+          "stats": {
+            "support_count": 1
+          }
+        },
+        {
+          "edge_id": "edge__counter_circuit_pipeline_delivery_after_cooking__co_occurs_with__counter_circuit_wait_for_counter_supply_in_forced_role",
+          "source": "counter_circuit_pipeline_delivery_after_cooking",
+          "target": "counter_circuit_wait_for_counter_supply_in_forced_role",
+          "edge_type": "co_occurs_with",
+          "confidence": 0.7,
+          "rationale": "Both skills are complementary parts of the same counter_circuit pipeline strategy: B stabilizes the supply side by waiting at counters when constrained to counter pickups, while A executes fast delivery once a ready pot and plated dish are available. They support the same high-frequency +20 delivery pipeline but operate in different phases (awaiting supply vs. dish delivery). Neither clearly enables the other as a strict prerequisite, nor is one a corrective improvement over the other; they are coordination behaviors that often appear together in successful play.",
+          "evidence": {
+            "shared_keywords": [
+              "coordination_skill",
+              "counter_circuit",
+              "holding_nothing",
+              "proagent",
+              "proagent-proagent"
+            ],
+            "context_overlap": [
+              "layout",
+              "agent_pair",
+              "self_status"
+            ],
+            "code_hint_overlap": []
+          },
+          "stats": {
+            "support_count": 1
+          }
+        },
+        {
+          "edge_id": "edge__counter_circuit_role_split_onion_vs_delivery__prerequisite__counter_circuit_wait_for_counter_supply_in_forced_role",
+          "source": "counter_circuit_role_split_onion_vs_delivery",
+          "target": "counter_circuit_wait_for_counter_supply_in_forced_role",
+          "edge_type": "prerequisite",
+          "confidence": 0.78,
+          "rationale": "Node A defines and maintains a stable role-split delivery pipeline (onion supplier vs delivery runner). Node B is a waiting behavior that assumes such a pipeline and a teammate upstream near sources; its purpose is to preserve the timing of that established pipeline when counters are temporarily empty. Thus, the role specialization and pipeline of A logically precede and enable the specific waiting-for-supply behavior in B, making A a prerequisite for B rather than the reverse. They are complementary coordination skills, but B’s context (awaiting counter supply while teammate is upstream) only arises once the role-based pipeline from A is already in place.",
+          "evidence": {
+            "shared_keywords": [
+              "coordination_skill",
+              "counter_circuit",
+              "holding_onion_or_empty",
+              "proagent-proagent"
+            ],
+            "context_overlap": [
+              "layout",
+              "agent_pair",
+              "progress_status"
+            ],
+            "code_hint_overlap": []
+          },
+          "stats": {
+            "support_count": 1
+          }
+        },
+        {
+          "edge_id": "edge__counter_circuit_restart_cycle_after_delivery__co_occurs_with__counter_circuit_wait_for_counter_supply_in_forced_role",
+          "source": "counter_circuit_restart_cycle_after_delivery",
+          "target": "counter_circuit_wait_for_counter_supply_in_forced_role",
+          "edge_type": "co_occurs_with",
+          "confidence": 0.62,
+          "rationale": "Both skills are complementary components of the same high-throughput pipeline on counter_circuit with ProAgent-ProAgent: A stabilizes timing by waiting briefly when counters are empty, while B ensures rapid restart of the cooking cycle after delivery. Neither clearly enables the other as a prerequisite (each is applicable in distinct team phases: awaiting_counter_supply vs post_delivery_restart), nor is one an explicit improvement or fix for the other’s failure mode. They frequently support the same style of coordinated play, so co_occurs_with is the most appropriate relation.",
+          "evidence": {
+            "shared_keywords": [
+              "counter_circuit",
+              "holding_nothing",
+              "proagent",
+              "proagent-proagent"
+            ],
+            "context_overlap": [
+              "layout",
+              "agent_pair",
+              "self_status"
+            ],
+            "code_hint_overlap": []
+          },
+          "stats": {
+            "support_count": 1
+          }
+        },
+        {
+          "edge_id": "edge__counter_coordinated_delivery_pipeline__prerequisite__counter_circuit_restart_cycle_after_delivery",
+          "source": "counter_coordinated_delivery_pipeline",
+          "target": "counter_circuit_restart_cycle_after_delivery",
+          "edge_type": "prerequisite",
+          "confidence": 0.7,
+          "rationale": "Node A coordinates the roles for executing the dish delivery itself (pickup dish, fill with soup, deliver). Node B explicitly describes what to do immediately after a successful delivery to restart the cooking cycle. Logically, delivery must occur before a post-delivery restart can happen, and B’s context assumes a just-completed delivery (pot empty/reset, both agents holding nothing). Thus A’s coordinated delivery pipeline sets up the post-delivery state that enables B’s restart behavior. The reverse direction (B before A) is less appropriate because restarting the cycle does not directly enable the specific coordinated delivery pipeline; it simply prepares more soup for some future delivery, which could be handled by multiple possible delivery skills, not necessarily A. Hence A is best modeled as a prerequisite for B.",
+          "evidence": {
+            "shared_keywords": [
+              "counter_circuit",
+              "proagent-proagent",
+              "reward_or_delivery_nearby"
+            ],
+            "context_overlap": [
+              "layout",
+              "agent_pair",
+              "progress_status"
+            ],
+            "code_hint_overlap": []
+          },
+          "stats": {
+            "support_count": 1
+          }
+        },
+        {
+          "edge_id": "edge__counter_circuit_wait_for_counter_supply_in_forced_role__prerequisite__counter_coordinated_delivery_pipeline",
+          "source": "counter_circuit_wait_for_counter_supply_in_forced_role",
+          "target": "counter_coordinated_delivery_pipeline",
+          "edge_type": "prerequisite",
+          "confidence": 0.7,
+          "rationale": "Both skills are coordination skills on counter_circuit with ProAgent-ProAgent and a stable pipeline. Node B teaches the downstream agent to briefly wait at counters for upstream supply (onions/dishes) instead of wandering, explicitly to maintain pipeline timing for repeated high-value deliveries. Node A assumes such a stable, complementary-role pipeline is already functioning so that one agent can reliably deliver soup while the other maintains forward cooking progress. Thus, the disciplined waiting and pipeline-stability behavior in B helps establish and preserve the conditions under which the coordinated delivery pipeline in A can reliably operate, making B a reasonable prerequisite for A. The reverse direction (A as prerequisite for B) is weaker, since A does not specifically enable or address B’s waiting behavior.",
+          "evidence": {
+            "shared_keywords": [
+              "coordination_skill",
+              "counter_circuit",
+              "proagent-proagent"
+            ],
+            "context_overlap": [
+              "layout",
+              "agent_pair"
+            ],
+            "code_hint_overlap": []
+          },
+          "stats": {
+            "support_count": 1
+          }
+        }
+      ],
+      "new_edge_ids": [
+        "edge__counter_circuit_avoid_idle_after_pot_ready__co_occurs_with__counter_circuit_pipeline_delivery_after_cooking",
+        "edge__counter_circuit_pipeline_delivery_after_cooking__prerequisite__counter_coordinated_delivery_pipeline",
+        "edge__counter_circuit_role_split_onion_vs_delivery__prerequisite__counter_coordinated_delivery_pipeline",
+        "edge__counter_circuit_role_split_onion_vs_delivery__prerequisite__counter_circuit_pipeline_delivery_after_cooking",
+        "edge__counter_circuit_avoid_idle_after_pot_ready__prerequisite__counter_coordinated_delivery_pipeline",
+        "edge__counter_circuit_avoid_idle_after_pot_ready__co_occurs_with__counter_circuit_role_split_onion_vs_delivery",
+        "edge__counter_circuit_avoid_idle_after_pot_ready__co_occurs_with__counter_circuit_restart_cycle_after_delivery",
+        "edge__counter_circuit_pipeline_delivery_after_cooking__prerequisite__counter_circuit_restart_cycle_after_delivery",
+        "edge__counter_circuit_restart_cycle_after_delivery__co_occurs_with__counter_circuit_role_split_onion_vs_delivery",
+        "edge__counter_circuit_pipeline_delivery_after_cooking__co_occurs_with__counter_circuit_wait_for_counter_supply_in_forced_role",
+        "edge__counter_circuit_role_split_onion_vs_delivery__prerequisite__counter_circuit_wait_for_counter_supply_in_forced_role",
+        "edge__counter_circuit_restart_cycle_after_delivery__co_occurs_with__counter_circuit_wait_for_counter_supply_in_forced_role",
+        "edge__counter_coordinated_delivery_pipeline__prerequisite__counter_circuit_restart_cycle_after_delivery",
+        "edge__counter_circuit_wait_for_counter_supply_in_forced_role__prerequisite__counter_coordinated_delivery_pipeline"
+      ],
+      "node_count_after": 6,
+      "edge_count_after": 14,
+      "nodes_after_episode": [
+        {
+          "node_id": "counter_coordinated_delivery_pipeline",
+          "context": {
+            "layout": "counter_circuit",
+            "agent_pair": "ProAgent-ProAgent",
+            "team_phase": "dish_delivery",
+            "pot_status": "ready_or_cooking",
+            "self_status": "holding_dish",
+            "teammate_status": "unknown_or_complementary",
+            "progress_status": "reward_or_delivery_nearby"
+          },
+          "keywords": [
+            "counter_circuit",
+            "ProAgent-ProAgent",
+            "dish_delivery",
+            "pickup_dish",
+            "fill_dish_with_soup",
+            "deliver_soup",
+            "delivery_event",
+            "ready_or_cooking",
+            "holding_dish",
+            "unknown_or_complementary",
+            "reward_or_delivery_nearby",
+            "coordinate",
+            "complementary",
+            "roles",
+            "soup",
+            "delivery",
+            "coordination_skill"
+          ],
+          "content": "Coordinate complementary roles so soup delivery happens while the teammate maintains forward progress on the next cooking cycle.",
+          "code_hint": [
+            "pickup_dish -> fill_dish_with_soup -> deliver_soup",
+            "delivery_agent: pickup_dish -> fill_dish_with_soup -> deliver_soup",
+            "deliver_soup"
+          ],
+          "stats": {
+            "support_count": 1,
+            "utility": 0.65,
+            "confidence": 0.65
+          },
+          "memory_type": "coordination_skill"
+        },
+        {
+          "node_id": "counter_circuit_pipeline_delivery_after_cooking",
+          "context": {
+            "layout": "counter_circuit",
+            "agent_pair": "ProAgent-ProAgent",
+            "team_phase": "dish_delivery",
+            "pot_status": "ready",
+            "self_status": "holding_nothing",
+            "teammate_status": "holding_nothing",
+            "progress_status": "reward_or_delivery_nearby"
+          },
+          "keywords": [
+            "counter_circuit",
+            "scoring_skill",
+            "deliver_soup",
+            "ready_pot",
+            "dish_ready",
+            "pipeline",
+            "high_reward",
+            "timely_delivery",
+            "no_extra_steps",
+            "plate_to_pass",
+            "counter_usage",
+            "ProAgent",
+            "ProAgent-ProAgent",
+            "dish_delivery",
+            "ready",
+            "holding_nothing",
+            "coordination_skill"
+          ],
+          "content": "On counter_circuit, once a pot becomes ready and a teammate has already prepared a dish on a counter, immediately pick up the dish, fill it with soup, and deliver without extra counter placements to preserve the delivery pipeline and reach frequent +20 rewards.",
+          "code_hint": [
+            "pickup_dish",
+            "fill_dish_with_soup",
+            "deliver_soup"
+          ],
+          "stats": {
+            "support_count": 4,
+            "utility": 0.96,
+            "confidence": 0.86
+          },
+          "memory_type": "coordination_skill"
+        },
+        {
+          "node_id": "counter_circuit_role_split_onion_vs_delivery",
+          "context": {
+            "layout": "counter_circuit",
+            "agent_pair": "ProAgent-ProAgent",
+            "team_phase": "parallel_subtask_execution",
+            "pot_status": "cooking_or_full",
+            "self_status": "holding_onion_or_empty",
+            "teammate_status": "holding_dish",
+            "progress_status": "normal_progress"
+          },
+          "keywords": [
+            "counter_circuit",
+            "coordination_skill",
+            "role_split",
+            "onion_runner",
+            "delivery_runner",
+            "parallel_tasks",
+            "pipeline",
+            "repeat_deliveries",
+            "ProAgent_pair",
+            "task_allocation",
+            "high_throughput",
+            "ProAgent-ProAgent",
+            "parallel_subtask_execution",
+            "cooking_or_full",
+            "holding_onion_or_empty",
+            "holding_dish",
+            "failure_avoidance_skill"
+          ],
+          "content": "On counter_circuit with a successful delivery pipeline, maintain role specialization: one agent focuses on keeping the pot supplied (fetching onions and managing cooking), while the other focuses on handling dishes and delivering soup. Avoid both agents converging on the same subtask so that the team can chain deliveries with minimal idle time between +20 rewards.",
+          "code_hint": [
+            "pickup_onion",
+            "put_onion_in_pot",
+            "pickup_dish",
+            "fill_dish_with_soup",
+            "deliver_soup"
+          ],
+          "stats": {
+            "support_count": 7,
+            "utility": 0.8871428571428571,
+            "confidence": 0.89
+          },
+          "memory_type": "failure_avoidance_skill"
+        },
+        {
+          "node_id": "counter_circuit_wait_for_counter_supply_in_forced_role",
+          "context": {
+            "layout": "counter_circuit",
+            "agent_pair": "ProAgent-ProAgent",
+            "team_phase": "awaiting_counter_supply",
+            "pot_status": "needs_onions_or_empty",
+            "self_status": "holding_nothing",
+            "teammate_status": "holding_onion_or_empty",
+            "progress_status": "normal_progress"
+          },
+          "keywords": [
+            "counter_circuit",
+            "waiting_skill",
+            "forced_coordination",
+            "counter_pickup_only",
+            "await_supply",
+            "onion_needed",
+            "dish_needed",
+            "pipeline_stability",
+            "short_wait",
+            "ProAgent",
+            "ProAgent-ProAgent",
+            "awaiting_counter_supply",
+            "needs_onions_or_empty",
+            "holding_nothing",
+            "holding_onion_or_empty",
+            "normal_progress",
+            "coordination_skill"
+          ],
+          "content": "On counter_circuit when restricted to picking up only from counters, if you need an onion or dish but none is currently available on the counters and the teammate is upstream near sources, wait briefly instead of wandering. This maintains the established pipeline timing that yields repeated +20 deliveries.",
+          "code_hint": [
+            "wait(1)"
+          ],
+          "stats": {
+            "support_count": 2,
+            "utility": 0.78,
+            "confidence": 0.72
+          },
+          "memory_type": "coordination_skill"
+        },
+        {
+          "node_id": "counter_circuit_restart_cycle_after_delivery",
+          "context": {
+            "layout": "counter_circuit",
+            "agent_pair": "ProAgent-ProAgent",
+            "team_phase": "post_delivery_restart",
+            "pot_status": "empty_or_reset",
+            "self_status": "holding_nothing",
+            "teammate_status": "holding_nothing",
+            "progress_status": "reward_or_delivery_nearby"
+          },
+          "keywords": [
+            "counter_circuit",
+            "transition_skill",
+            "post_delivery",
+            "restart_cycle",
+            "onion_collection",
+            "keep_pot_busy",
+            "high_throughput",
+            "short_intervals",
+            "delivery_chain",
+            "ProAgent",
+            "ProAgent-ProAgent",
+            "post_delivery_restart",
+            "empty_or_reset",
+            "holding_nothing",
+            "reward_or_delivery_nearby",
+            "right",
+            "recovery_skill"
+          ],
+          "content": "Right after delivering soup on counter_circuit, immediately restart the next cooking cycle instead of idling near the serving window: move toward onions, refill the pot from empty, and then return to dish handling once the pot is cooking so that subsequent +20 deliveries stay closely spaced.",
+          "code_hint": [
+            "pickup_onion",
+            "put_onion_in_pot",
+            "pickup_onion",
+            "put_onion_in_pot"
+          ],
+          "stats": {
+            "support_count": 4,
+            "utility": 0.88,
+            "confidence": 0.78
+          },
+          "memory_type": "recovery_skill"
+        },
+        {
+          "node_id": "counter_circuit_avoid_idle_after_pot_ready",
+          "context": {
+            "layout": "counter_circuit",
+            "agent_pair": "ProAgent-ProAgent",
+            "team_phase": "pot_cooking",
+            "pot_status": "ready",
+            "self_status": "holding_nothing",
+            "teammate_status": "idle_or_unclear",
+            "progress_status": "reward_or_delivery_nearby"
+          },
+          "keywords": [
+            "counter_circuit",
+            "failure_avoidance_skill",
+            "ready_pot",
+            "avoid_idle",
+            "fast_plate",
+            "convert_ready_to_reward",
+            "delivery_focus",
+            "time_efficiency",
+            "ProAgent",
+            "ProAgent-ProAgent",
+            "pot_cooking",
+            "ready",
+            "holding_nothing",
+            "idle_or_unclear",
+            "reward_or_delivery_nearby",
+            "pot"
+          ],
+          "content": "If a pot is ready on counter_circuit and you are near dishes or the pot, avoid standing idle or placing the dish back on counters: immediately pick up a dish, fill it, and deliver so the ready state quickly converts into a +20 reward instead of wasting cooking time.",
+          "code_hint": [
+            "pickup_dish",
+            "fill_dish_with_soup",
+            "deliver_soup"
+          ],
+          "stats": {
+            "support_count": 3,
+            "utility": 0.82,
+            "confidence": 0.76
+          },
+          "memory_type": "failure_avoidance_skill"
+        }
+      ],
+      "edges_after_episode": [
+        {
+          "edge_id": "edge__counter_circuit_avoid_idle_after_pot_ready__co_occurs_with__counter_circuit_pipeline_delivery_after_cooking",
+          "source": "counter_circuit_avoid_idle_after_pot_ready",
+          "target": "counter_circuit_pipeline_delivery_after_cooking",
+          "edge_type": "co_occurs_with",
+          "confidence": 0.68,
+          "rationale": "Both skills describe nearly identical high-level and mid-level behavior—pick up dish, fill, deliver—from a ready pot on counter_circuit with ProAgent-ProAgent. Node B emphasizes failure avoidance (do not idle or put dish back), while Node A emphasizes maintaining a pipeline with a pre-placed dish, but neither clearly enables or fixes the other; they are complementary variations of the same delivery behavior and would often appear together in successful play rather than in a strict prerequisite or improvement relation.",
+          "evidence": {
+            "shared_keywords": [
+              "counter_circuit",
+              "holding_nothing",
+              "proagent",
+              "proagent-proagent",
+              "ready",
+              "ready_pot"
+            ],
+            "context_overlap": [
+              "layout",
+              "agent_pair",
+              "pot_status",
+              "self_status",
+              "progress_status"
+            ],
+            "code_hint_overlap": [
+              "deliver_soup",
+              "fill_dish_with_soup",
+              "pickup_dish"
+            ]
+          },
+          "stats": {
+            "support_count": 1
+          }
+        },
+        {
+          "edge_id": "edge__counter_circuit_pipeline_delivery_after_cooking__prerequisite__counter_coordinated_delivery_pipeline",
+          "source": "counter_circuit_pipeline_delivery_after_cooking",
+          "target": "counter_coordinated_delivery_pipeline",
+          "edge_type": "prerequisite",
+          "confidence": 0.73,
+          "rationale": "Node B describes the baseline micro-skill for efficiently picking up a prepared dish, filling it from a ready pot, and delivering without extra counter placements on counter_circuit. Node A extends this by explicitly coordinating complementary roles so that delivery is integrated into the broader cooking pipeline while the teammate continues the next cycle. Thus, mastering the concrete delivery pipeline in B naturally precedes and enables the higher-level coordinated-role pattern in A. The reverse (A before B) is less plausible, since A assumes the underlying delivery sequence B already works smoothly.",
+          "evidence": {
+            "shared_keywords": [
+              "coordination_skill",
+              "counter_circuit",
+              "deliver_soup",
+              "dish_delivery",
+              "proagent-proagent"
+            ],
+            "context_overlap": [
+              "layout",
+              "agent_pair",
+              "team_phase",
+              "progress_status"
+            ],
+            "code_hint_overlap": [
+              "deliver_soup",
+              "fill_dish_with_soup",
+              "pickup_dish"
+            ]
+          },
+          "stats": {
+            "support_count": 1
+          }
+        },
+        {
+          "edge_id": "edge__counter_circuit_role_split_onion_vs_delivery__prerequisite__counter_coordinated_delivery_pipeline",
+          "source": "counter_circuit_role_split_onion_vs_delivery",
+          "target": "counter_coordinated_delivery_pipeline",
+          "edge_type": "prerequisite",
+          "confidence": 0.76,
+          "rationale": "Node B defines and maintains the stable role split (onion runner vs delivery runner) during parallel subtask execution on counter_circuit. This role specialization is the structural condition that creates a reliable, repeating delivery pipeline. Node A is the coordinated delivery execution for the delivery-role agent (pickup_dish -> fill_dish_with_soup -> deliver_soup) once that pipeline is in place. Without B’s role split and avoidance of both agents converging on the same subtask, A’s coordinated delivery pipeline would break down or be inefficient. Thus B (role split) enables and prepares the conditions for A (coordinated delivery pipeline), making B a prerequisite for A rather than the reverse. They are closely related, but the enabling structure clearly comes from B.",
+          "evidence": {
+            "shared_keywords": [
+              "coordination_skill",
+              "counter_circuit",
+              "holding_dish",
+              "proagent-proagent"
+            ],
+            "context_overlap": [
+              "layout",
+              "agent_pair"
+            ],
+            "code_hint_overlap": [
+              "deliver_soup",
+              "fill_dish_with_soup",
+              "pickup_dish"
+            ]
+          },
+          "stats": {
+            "support_count": 1
+          }
+        },
+        {
+          "edge_id": "edge__counter_circuit_role_split_onion_vs_delivery__prerequisite__counter_circuit_pipeline_delivery_after_cooking",
+          "source": "counter_circuit_role_split_onion_vs_delivery",
+          "target": "counter_circuit_pipeline_delivery_after_cooking",
+          "edge_type": "prerequisite",
+          "confidence": 0.78,
+          "rationale": "Node B establishes the stable division of labor (one agent as onion/pot manager, the other as dish/delivery runner) that creates and maintains the delivery pipeline on counter_circuit. Node A describes executing a specific delivery action within that already-functioning pipeline: when a pot is ready and a dish is prepared on the counter, immediately fill and deliver without extra counter placements. The delivery-runner role from B is what makes A’s behavior consistently available and effective. Thus, role_split_onion_vs_delivery (B) is a prerequisite coordination pattern enabling consistent application of pipeline_delivery_after_cooking (A), rather than the other way around.",
+          "evidence": {
+            "shared_keywords": [
+              "coordination_skill",
+              "counter_circuit",
+              "pipeline",
+              "proagent-proagent"
+            ],
+            "context_overlap": [
+              "layout",
+              "agent_pair"
+            ],
+            "code_hint_overlap": [
+              "deliver_soup",
+              "fill_dish_with_soup",
+              "pickup_dish"
+            ]
+          },
+          "stats": {
+            "support_count": 1
+          }
+        },
+        {
+          "edge_id": "edge__counter_circuit_avoid_idle_after_pot_ready__prerequisite__counter_coordinated_delivery_pipeline",
+          "source": "counter_circuit_avoid_idle_after_pot_ready",
+          "target": "counter_coordinated_delivery_pipeline",
+          "edge_type": "prerequisite",
+          "confidence": 0.7,
+          "rationale": "Node B is a basic failure-avoidance pattern: when a pot is ready and you’re empty-handed, immediately convert it to a delivery by doing pickup_dish → fill_dish_with_soup → deliver_soup, avoiding idle time or putting dishes back. Node A is a higher-level coordinated role strategy where one agent handles delivery while the teammate maintains forward progress on the next cooking cycle. For coordinated delivery in A to work effectively, each agent must already execute the simple, non-idle delivery pipeline B whenever a pot is ready; B is essentially the foundational behavior that A builds on and extends with role coordination. Thus B functions as a prerequisite skill for A rather than merely co-occurring or improving it.",
+          "evidence": {
+            "shared_keywords": [
+              "counter_circuit",
+              "proagent-proagent",
+              "reward_or_delivery_nearby"
+            ],
+            "context_overlap": [
+              "layout",
+              "agent_pair",
+              "progress_status"
+            ],
+            "code_hint_overlap": [
+              "deliver_soup",
+              "fill_dish_with_soup",
+              "pickup_dish"
+            ]
+          },
+          "stats": {
+            "support_count": 1
+          }
+        },
+        {
+          "edge_id": "edge__counter_circuit_avoid_idle_after_pot_ready__co_occurs_with__counter_circuit_role_split_onion_vs_delivery",
+          "source": "counter_circuit_avoid_idle_after_pot_ready",
+          "target": "counter_circuit_role_split_onion_vs_delivery",
+          "edge_type": "co_occurs_with",
+          "confidence": 0.7,
+          "rationale": "Both skills describe complementary behaviors in the same layout and team setting: Node A establishes a role split where one agent specializes in delivery, and Node B specifies how to execute delivery efficiently when a pot is ready (avoid idling and immediately plate and deliver). Node A does not strictly enable Node B—agents can avoid idling at a ready pot even without a pre-defined role split—and Node B does not clearly fix a failure specific to role splitting. Instead, they naturally work together in the same delivery pipeline, so co_occurs_with is the best fit.",
+          "evidence": {
+            "shared_keywords": [
+              "counter_circuit",
+              "failure_avoidance_skill",
+              "proagent-proagent"
+            ],
+            "context_overlap": [
+              "layout",
+              "agent_pair"
+            ],
+            "code_hint_overlap": [
+              "deliver_soup",
+              "fill_dish_with_soup",
+              "pickup_dish"
+            ]
+          },
+          "stats": {
+            "support_count": 1
+          }
+        },
+        {
+          "edge_id": "edge__counter_circuit_avoid_idle_after_pot_ready__co_occurs_with__counter_circuit_restart_cycle_after_delivery",
+          "source": "counter_circuit_avoid_idle_after_pot_ready",
+          "target": "counter_circuit_restart_cycle_after_delivery",
+          "edge_type": "co_occurs_with",
+          "confidence": 0.68,
+          "rationale": "Both skills address time efficiency on the same layout but at different points in the loop: Node B focuses on quickly converting a ready pot into a delivery, while Node A focuses on immediately restarting the next cooking cycle after that delivery. They are complementary pieces of a high-throughput cycle and often appear together in successful play, but neither is a clear prerequisite for the other (pots can be ready without a just-finished delivery, and restarting the cycle does not directly enable avoiding idle when a pot is ready). There is also no explicit failure or inefficiency in B that A is designed to fix, so 'improves' is not appropriate. Thus 'co_occurs_with' is the best relation.",
+          "evidence": {
+            "shared_keywords": [
+              "counter_circuit",
+              "holding_nothing",
+              "proagent",
+              "proagent-proagent",
+              "reward_or_delivery_nearby"
+            ],
+            "context_overlap": [
+              "layout",
+              "agent_pair",
+              "self_status",
+              "progress_status"
+            ],
+            "code_hint_overlap": []
+          },
+          "stats": {
+            "support_count": 1
+          }
+        },
+        {
+          "edge_id": "edge__counter_circuit_pipeline_delivery_after_cooking__prerequisite__counter_circuit_restart_cycle_after_delivery",
+          "source": "counter_circuit_pipeline_delivery_after_cooking",
+          "target": "counter_circuit_restart_cycle_after_delivery",
+          "edge_type": "prerequisite",
+          "confidence": 0.79,
+          "rationale": "Node A covers the efficient delivery of a ready pot’s soup using an already-prepared dish, while Node B describes what to do immediately after that delivery to restart the cooking cycle. The temporal order is explicit: B occurs right after delivering soup, which is exactly the outcome of A. Successful application of A (timely delivery) sets up the post-delivery state (empty_or_reset pot, both agents holding nothing) in which B becomes applicable. A does not optimize or fix B; instead, it naturally precedes B in the repeated high-throughput loop. Thus A is a prerequisite for B in the delivery→restart cycle, not the other way around.",
+          "evidence": {
+            "shared_keywords": [
+              "counter_circuit",
+              "holding_nothing",
+              "proagent",
+              "proagent-proagent"
+            ],
+            "context_overlap": [
+              "layout",
+              "agent_pair",
+              "self_status",
+              "teammate_status",
+              "progress_status"
+            ],
+            "code_hint_overlap": []
+          },
+          "stats": {
+            "support_count": 1
+          }
+        },
+        {
+          "edge_id": "edge__counter_circuit_restart_cycle_after_delivery__co_occurs_with__counter_circuit_role_split_onion_vs_delivery",
+          "source": "counter_circuit_restart_cycle_after_delivery",
+          "target": "counter_circuit_role_split_onion_vs_delivery",
+          "edge_type": "co_occurs_with",
+          "confidence": 0.7,
+          "rationale": "Both skills support maintaining a high-throughput delivery chain on counter_circuit but address different aspects: Node A enforces ongoing role specialization (onion vs delivery runner) during normal parallel execution, while Node B handles the immediate transition after a delivery to quickly restart cooking. Neither clearly enables the other nor is framed as fixing a failure state of the other; instead they are complementary coordination patterns that are likely to appear together in successful play. Therefore co_occurs_with is more appropriate than prerequisite or improves in either direction.",
+          "evidence": {
+            "shared_keywords": [
+              "counter_circuit",
+              "high_throughput",
+              "proagent-proagent"
+            ],
+            "context_overlap": [
+              "layout",
+              "agent_pair"
+            ],
+            "code_hint_overlap": [
+              "pickup_onion",
+              "put_onion_in_pot"
+            ]
+          },
+          "stats": {
+            "support_count": 1
+          }
+        },
+        {
+          "edge_id": "edge__counter_circuit_pipeline_delivery_after_cooking__co_occurs_with__counter_circuit_wait_for_counter_supply_in_forced_role",
+          "source": "counter_circuit_pipeline_delivery_after_cooking",
+          "target": "counter_circuit_wait_for_counter_supply_in_forced_role",
+          "edge_type": "co_occurs_with",
+          "confidence": 0.7,
+          "rationale": "Both skills are complementary parts of the same counter_circuit pipeline strategy: B stabilizes the supply side by waiting at counters when constrained to counter pickups, while A executes fast delivery once a ready pot and plated dish are available. They support the same high-frequency +20 delivery pipeline but operate in different phases (awaiting supply vs. dish delivery). Neither clearly enables the other as a strict prerequisite, nor is one a corrective improvement over the other; they are coordination behaviors that often appear together in successful play.",
+          "evidence": {
+            "shared_keywords": [
+              "coordination_skill",
+              "counter_circuit",
+              "holding_nothing",
+              "proagent",
+              "proagent-proagent"
+            ],
+            "context_overlap": [
+              "layout",
+              "agent_pair",
+              "self_status"
+            ],
+            "code_hint_overlap": []
+          },
+          "stats": {
+            "support_count": 1
+          }
+        },
+        {
+          "edge_id": "edge__counter_circuit_role_split_onion_vs_delivery__prerequisite__counter_circuit_wait_for_counter_supply_in_forced_role",
+          "source": "counter_circuit_role_split_onion_vs_delivery",
+          "target": "counter_circuit_wait_for_counter_supply_in_forced_role",
+          "edge_type": "prerequisite",
+          "confidence": 0.78,
+          "rationale": "Node A defines and maintains a stable role-split delivery pipeline (onion supplier vs delivery runner). Node B is a waiting behavior that assumes such a pipeline and a teammate upstream near sources; its purpose is to preserve the timing of that established pipeline when counters are temporarily empty. Thus, the role specialization and pipeline of A logically precede and enable the specific waiting-for-supply behavior in B, making A a prerequisite for B rather than the reverse. They are complementary coordination skills, but B’s context (awaiting counter supply while teammate is upstream) only arises once the role-based pipeline from A is already in place.",
+          "evidence": {
+            "shared_keywords": [
+              "coordination_skill",
+              "counter_circuit",
+              "holding_onion_or_empty",
+              "proagent-proagent"
+            ],
+            "context_overlap": [
+              "layout",
+              "agent_pair",
+              "progress_status"
+            ],
+            "code_hint_overlap": []
+          },
+          "stats": {
+            "support_count": 1
+          }
+        },
+        {
+          "edge_id": "edge__counter_circuit_restart_cycle_after_delivery__co_occurs_with__counter_circuit_wait_for_counter_supply_in_forced_role",
+          "source": "counter_circuit_restart_cycle_after_delivery",
+          "target": "counter_circuit_wait_for_counter_supply_in_forced_role",
+          "edge_type": "co_occurs_with",
+          "confidence": 0.62,
+          "rationale": "Both skills are complementary components of the same high-throughput pipeline on counter_circuit with ProAgent-ProAgent: A stabilizes timing by waiting briefly when counters are empty, while B ensures rapid restart of the cooking cycle after delivery. Neither clearly enables the other as a prerequisite (each is applicable in distinct team phases: awaiting_counter_supply vs post_delivery_restart), nor is one an explicit improvement or fix for the other’s failure mode. They frequently support the same style of coordinated play, so co_occurs_with is the most appropriate relation.",
+          "evidence": {
+            "shared_keywords": [
+              "counter_circuit",
+              "holding_nothing",
+              "proagent",
+              "proagent-proagent"
+            ],
+            "context_overlap": [
+              "layout",
+              "agent_pair",
+              "self_status"
+            ],
+            "code_hint_overlap": []
+          },
+          "stats": {
+            "support_count": 1
+          }
+        },
+        {
+          "edge_id": "edge__counter_coordinated_delivery_pipeline__prerequisite__counter_circuit_restart_cycle_after_delivery",
+          "source": "counter_coordinated_delivery_pipeline",
+          "target": "counter_circuit_restart_cycle_after_delivery",
+          "edge_type": "prerequisite",
+          "confidence": 0.7,
+          "rationale": "Node A coordinates the roles for executing the dish delivery itself (pickup dish, fill with soup, deliver). Node B explicitly describes what to do immediately after a successful delivery to restart the cooking cycle. Logically, delivery must occur before a post-delivery restart can happen, and B’s context assumes a just-completed delivery (pot empty/reset, both agents holding nothing). Thus A’s coordinated delivery pipeline sets up the post-delivery state that enables B’s restart behavior. The reverse direction (B before A) is less appropriate because restarting the cycle does not directly enable the specific coordinated delivery pipeline; it simply prepares more soup for some future delivery, which could be handled by multiple possible delivery skills, not necessarily A. Hence A is best modeled as a prerequisite for B.",
+          "evidence": {
+            "shared_keywords": [
+              "counter_circuit",
+              "proagent-proagent",
+              "reward_or_delivery_nearby"
+            ],
+            "context_overlap": [
+              "layout",
+              "agent_pair",
+              "progress_status"
+            ],
+            "code_hint_overlap": []
+          },
+          "stats": {
+            "support_count": 1
+          }
+        },
+        {
+          "edge_id": "edge__counter_circuit_wait_for_counter_supply_in_forced_role__prerequisite__counter_coordinated_delivery_pipeline",
+          "source": "counter_circuit_wait_for_counter_supply_in_forced_role",
+          "target": "counter_coordinated_delivery_pipeline",
+          "edge_type": "prerequisite",
+          "confidence": 0.7,
+          "rationale": "Both skills are coordination skills on counter_circuit with ProAgent-ProAgent and a stable pipeline. Node B teaches the downstream agent to briefly wait at counters for upstream supply (onions/dishes) instead of wandering, explicitly to maintain pipeline timing for repeated high-value deliveries. Node A assumes such a stable, complementary-role pipeline is already functioning so that one agent can reliably deliver soup while the other maintains forward cooking progress. Thus, the disciplined waiting and pipeline-stability behavior in B helps establish and preserve the conditions under which the coordinated delivery pipeline in A can reliably operate, making B a reasonable prerequisite for A. The reverse direction (A as prerequisite for B) is weaker, since A does not specifically enable or address B’s waiting behavior.",
+          "evidence": {
+            "shared_keywords": [
+              "coordination_skill",
+              "counter_circuit",
+              "proagent-proagent"
+            ],
+            "context_overlap": [
+              "layout",
+              "agent_pair"
+            ],
+            "code_hint_overlap": []
+          },
+          "stats": {
+            "support_count": 1
+          }
+        }
+      ]
+    }
+  ],
+  "final": {
+    "nodes": [
+      {
+        "node_id": "counter_coordinated_delivery_pipeline",
+        "context": {
+          "layout": "counter_circuit",
+          "agent_pair": "ProAgent-ProAgent",
+          "team_phase": "dish_delivery",
+          "pot_status": "ready_or_cooking",
+          "self_status": "holding_dish",
+          "teammate_status": "unknown_or_complementary",
+          "progress_status": "reward_or_delivery_nearby"
+        },
+        "keywords": [
+          "counter_circuit",
+          "ProAgent-ProAgent",
+          "dish_delivery",
+          "pickup_dish",
+          "fill_dish_with_soup",
+          "deliver_soup",
+          "delivery_event",
+          "ready_or_cooking",
+          "holding_dish",
+          "unknown_or_complementary",
+          "reward_or_delivery_nearby",
+          "coordinate",
+          "complementary",
+          "roles",
+          "soup",
+          "delivery",
+          "coordination_skill"
+        ],
+        "content": "Coordinate complementary roles so soup delivery happens while the teammate maintains forward progress on the next cooking cycle.",
+        "code_hint": [
+          "pickup_dish -> fill_dish_with_soup -> deliver_soup",
+          "delivery_agent: pickup_dish -> fill_dish_with_soup -> deliver_soup",
+          "deliver_soup"
+        ],
+        "stats": {
+          "support_count": 1,
+          "utility": 0.65,
+          "confidence": 0.65
+        },
+        "memory_type": "coordination_skill"
+      },
+      {
+        "node_id": "counter_circuit_pipeline_delivery_after_cooking",
+        "context": {
+          "layout": "counter_circuit",
+          "agent_pair": "ProAgent-ProAgent",
+          "team_phase": "dish_delivery",
+          "pot_status": "ready",
+          "self_status": "holding_nothing",
+          "teammate_status": "holding_nothing",
+          "progress_status": "reward_or_delivery_nearby"
+        },
+        "keywords": [
+          "counter_circuit",
+          "scoring_skill",
+          "deliver_soup",
+          "ready_pot",
+          "dish_ready",
+          "pipeline",
+          "high_reward",
+          "timely_delivery",
+          "no_extra_steps",
+          "plate_to_pass",
+          "counter_usage",
+          "ProAgent",
+          "ProAgent-ProAgent",
+          "dish_delivery",
+          "ready",
+          "holding_nothing",
+          "coordination_skill"
+        ],
+        "content": "On counter_circuit, once a pot becomes ready and a teammate has already prepared a dish on a counter, immediately pick up the dish, fill it with soup, and deliver without extra counter placements to preserve the delivery pipeline and reach frequent +20 rewards.",
+        "code_hint": [
+          "pickup_dish",
+          "fill_dish_with_soup",
+          "deliver_soup"
+        ],
+        "stats": {
+          "support_count": 4,
+          "utility": 0.96,
+          "confidence": 0.86
+        },
+        "memory_type": "coordination_skill"
+      },
+      {
+        "node_id": "counter_circuit_role_split_onion_vs_delivery",
+        "context": {
+          "layout": "counter_circuit",
+          "agent_pair": "ProAgent-ProAgent",
+          "team_phase": "parallel_subtask_execution",
+          "pot_status": "cooking_or_full",
+          "self_status": "holding_onion_or_empty",
+          "teammate_status": "holding_dish",
+          "progress_status": "normal_progress"
+        },
+        "keywords": [
+          "counter_circuit",
+          "coordination_skill",
+          "role_split",
+          "onion_runner",
+          "delivery_runner",
+          "parallel_tasks",
+          "pipeline",
+          "repeat_deliveries",
+          "ProAgent_pair",
+          "task_allocation",
+          "high_throughput",
+          "ProAgent-ProAgent",
+          "parallel_subtask_execution",
+          "cooking_or_full",
+          "holding_onion_or_empty",
+          "holding_dish",
+          "failure_avoidance_skill"
+        ],
+        "content": "On counter_circuit with a successful delivery pipeline, maintain role specialization: one agent focuses on keeping the pot supplied (fetching onions and managing cooking), while the other focuses on handling dishes and delivering soup. Avoid both agents converging on the same subtask so that the team can chain deliveries with minimal idle time between +20 rewards.",
+        "code_hint": [
+          "pickup_onion",
+          "put_onion_in_pot",
+          "pickup_dish",
+          "fill_dish_with_soup",
+          "deliver_soup"
+        ],
+        "stats": {
+          "support_count": 7,
+          "utility": 0.8871428571428571,
+          "confidence": 0.89
+        },
+        "memory_type": "failure_avoidance_skill"
+      },
+      {
+        "node_id": "counter_circuit_wait_for_counter_supply_in_forced_role",
+        "context": {
+          "layout": "counter_circuit",
+          "agent_pair": "ProAgent-ProAgent",
+          "team_phase": "awaiting_counter_supply",
+          "pot_status": "needs_onions_or_empty",
+          "self_status": "holding_nothing",
+          "teammate_status": "holding_onion_or_empty",
+          "progress_status": "normal_progress"
+        },
+        "keywords": [
+          "counter_circuit",
+          "waiting_skill",
+          "forced_coordination",
+          "counter_pickup_only",
+          "await_supply",
+          "onion_needed",
+          "dish_needed",
+          "pipeline_stability",
+          "short_wait",
+          "ProAgent",
+          "ProAgent-ProAgent",
+          "awaiting_counter_supply",
+          "needs_onions_or_empty",
+          "holding_nothing",
+          "holding_onion_or_empty",
+          "normal_progress",
+          "coordination_skill"
+        ],
+        "content": "On counter_circuit when restricted to picking up only from counters, if you need an onion or dish but none is currently available on the counters and the teammate is upstream near sources, wait briefly instead of wandering. This maintains the established pipeline timing that yields repeated +20 deliveries.",
+        "code_hint": [
+          "wait(1)"
+        ],
+        "stats": {
+          "support_count": 2,
+          "utility": 0.78,
+          "confidence": 0.72
+        },
+        "memory_type": "coordination_skill"
+      },
+      {
+        "node_id": "counter_circuit_restart_cycle_after_delivery",
+        "context": {
+          "layout": "counter_circuit",
+          "agent_pair": "ProAgent-ProAgent",
+          "team_phase": "post_delivery_restart",
+          "pot_status": "empty_or_reset",
+          "self_status": "holding_nothing",
+          "teammate_status": "holding_nothing",
+          "progress_status": "reward_or_delivery_nearby"
+        },
+        "keywords": [
+          "counter_circuit",
+          "transition_skill",
+          "post_delivery",
+          "restart_cycle",
+          "onion_collection",
+          "keep_pot_busy",
+          "high_throughput",
+          "short_intervals",
+          "delivery_chain",
+          "ProAgent",
+          "ProAgent-ProAgent",
+          "post_delivery_restart",
+          "empty_or_reset",
+          "holding_nothing",
+          "reward_or_delivery_nearby",
+          "right",
+          "recovery_skill"
+        ],
+        "content": "Right after delivering soup on counter_circuit, immediately restart the next cooking cycle instead of idling near the serving window: move toward onions, refill the pot from empty, and then return to dish handling once the pot is cooking so that subsequent +20 deliveries stay closely spaced.",
+        "code_hint": [
+          "pickup_onion",
+          "put_onion_in_pot",
+          "pickup_onion",
+          "put_onion_in_pot"
+        ],
+        "stats": {
+          "support_count": 4,
+          "utility": 0.88,
+          "confidence": 0.78
+        },
+        "memory_type": "recovery_skill"
+      },
+      {
+        "node_id": "counter_circuit_avoid_idle_after_pot_ready",
+        "context": {
+          "layout": "counter_circuit",
+          "agent_pair": "ProAgent-ProAgent",
+          "team_phase": "pot_cooking",
+          "pot_status": "ready",
+          "self_status": "holding_nothing",
+          "teammate_status": "idle_or_unclear",
+          "progress_status": "reward_or_delivery_nearby"
+        },
+        "keywords": [
+          "counter_circuit",
+          "failure_avoidance_skill",
+          "ready_pot",
+          "avoid_idle",
+          "fast_plate",
+          "convert_ready_to_reward",
+          "delivery_focus",
+          "time_efficiency",
+          "ProAgent",
+          "ProAgent-ProAgent",
+          "pot_cooking",
+          "ready",
+          "holding_nothing",
+          "idle_or_unclear",
+          "reward_or_delivery_nearby",
+          "pot"
+        ],
+        "content": "If a pot is ready on counter_circuit and you are near dishes or the pot, avoid standing idle or placing the dish back on counters: immediately pick up a dish, fill it, and deliver so the ready state quickly converts into a +20 reward instead of wasting cooking time.",
+        "code_hint": [
+          "pickup_dish",
+          "fill_dish_with_soup",
+          "deliver_soup"
+        ],
+        "stats": {
+          "support_count": 3,
+          "utility": 0.82,
+          "confidence": 0.76
+        },
+        "memory_type": "failure_avoidance_skill"
+      }
+    ],
+    "edges": [
+      {
+        "edge_id": "edge__counter_circuit_avoid_idle_after_pot_ready__co_occurs_with__counter_circuit_pipeline_delivery_after_cooking",
+        "source": "counter_circuit_avoid_idle_after_pot_ready",
+        "target": "counter_circuit_pipeline_delivery_after_cooking",
+        "edge_type": "co_occurs_with",
+        "confidence": 0.68,
+        "rationale": "Both skills describe nearly identical high-level and mid-level behavior—pick up dish, fill, deliver—from a ready pot on counter_circuit with ProAgent-ProAgent. Node B emphasizes failure avoidance (do not idle or put dish back), while Node A emphasizes maintaining a pipeline with a pre-placed dish, but neither clearly enables or fixes the other; they are complementary variations of the same delivery behavior and would often appear together in successful play rather than in a strict prerequisite or improvement relation.",
+        "evidence": {
+          "shared_keywords": [
+            "counter_circuit",
+            "holding_nothing",
+            "proagent",
+            "proagent-proagent",
+            "ready",
+            "ready_pot"
+          ],
+          "context_overlap": [
+            "layout",
+            "agent_pair",
+            "pot_status",
+            "self_status",
+            "progress_status"
+          ],
+          "code_hint_overlap": [
+            "deliver_soup",
+            "fill_dish_with_soup",
+            "pickup_dish"
+          ]
+        },
+        "stats": {
+          "support_count": 1
+        }
+      },
+      {
+        "edge_id": "edge__counter_circuit_pipeline_delivery_after_cooking__prerequisite__counter_coordinated_delivery_pipeline",
+        "source": "counter_circuit_pipeline_delivery_after_cooking",
+        "target": "counter_coordinated_delivery_pipeline",
+        "edge_type": "prerequisite",
+        "confidence": 0.73,
+        "rationale": "Node B describes the baseline micro-skill for efficiently picking up a prepared dish, filling it from a ready pot, and delivering without extra counter placements on counter_circuit. Node A extends this by explicitly coordinating complementary roles so that delivery is integrated into the broader cooking pipeline while the teammate continues the next cycle. Thus, mastering the concrete delivery pipeline in B naturally precedes and enables the higher-level coordinated-role pattern in A. The reverse (A before B) is less plausible, since A assumes the underlying delivery sequence B already works smoothly.",
+        "evidence": {
+          "shared_keywords": [
+            "coordination_skill",
+            "counter_circuit",
+            "deliver_soup",
+            "dish_delivery",
+            "proagent-proagent"
+          ],
+          "context_overlap": [
+            "layout",
+            "agent_pair",
+            "team_phase",
+            "progress_status"
+          ],
+          "code_hint_overlap": [
+            "deliver_soup",
+            "fill_dish_with_soup",
+            "pickup_dish"
+          ]
+        },
+        "stats": {
+          "support_count": 1
+        }
+      },
+      {
+        "edge_id": "edge__counter_circuit_role_split_onion_vs_delivery__prerequisite__counter_coordinated_delivery_pipeline",
+        "source": "counter_circuit_role_split_onion_vs_delivery",
+        "target": "counter_coordinated_delivery_pipeline",
+        "edge_type": "prerequisite",
+        "confidence": 0.76,
+        "rationale": "Node B defines and maintains the stable role split (onion runner vs delivery runner) during parallel subtask execution on counter_circuit. This role specialization is the structural condition that creates a reliable, repeating delivery pipeline. Node A is the coordinated delivery execution for the delivery-role agent (pickup_dish -> fill_dish_with_soup -> deliver_soup) once that pipeline is in place. Without B’s role split and avoidance of both agents converging on the same subtask, A’s coordinated delivery pipeline would break down or be inefficient. Thus B (role split) enables and prepares the conditions for A (coordinated delivery pipeline), making B a prerequisite for A rather than the reverse. They are closely related, but the enabling structure clearly comes from B.",
+        "evidence": {
+          "shared_keywords": [
+            "coordination_skill",
+            "counter_circuit",
+            "holding_dish",
+            "proagent-proagent"
+          ],
+          "context_overlap": [
+            "layout",
+            "agent_pair"
+          ],
+          "code_hint_overlap": [
+            "deliver_soup",
+            "fill_dish_with_soup",
+            "pickup_dish"
+          ]
+        },
+        "stats": {
+          "support_count": 1
+        }
+      },
+      {
+        "edge_id": "edge__counter_circuit_role_split_onion_vs_delivery__prerequisite__counter_circuit_pipeline_delivery_after_cooking",
+        "source": "counter_circuit_role_split_onion_vs_delivery",
+        "target": "counter_circuit_pipeline_delivery_after_cooking",
+        "edge_type": "prerequisite",
+        "confidence": 0.78,
+        "rationale": "Node B establishes the stable division of labor (one agent as onion/pot manager, the other as dish/delivery runner) that creates and maintains the delivery pipeline on counter_circuit. Node A describes executing a specific delivery action within that already-functioning pipeline: when a pot is ready and a dish is prepared on the counter, immediately fill and deliver without extra counter placements. The delivery-runner role from B is what makes A’s behavior consistently available and effective. Thus, role_split_onion_vs_delivery (B) is a prerequisite coordination pattern enabling consistent application of pipeline_delivery_after_cooking (A), rather than the other way around.",
+        "evidence": {
+          "shared_keywords": [
+            "coordination_skill",
+            "counter_circuit",
+            "pipeline",
+            "proagent-proagent"
+          ],
+          "context_overlap": [
+            "layout",
+            "agent_pair"
+          ],
+          "code_hint_overlap": [
+            "deliver_soup",
+            "fill_dish_with_soup",
+            "pickup_dish"
+          ]
+        },
+        "stats": {
+          "support_count": 1
+        }
+      },
+      {
+        "edge_id": "edge__counter_circuit_avoid_idle_after_pot_ready__prerequisite__counter_coordinated_delivery_pipeline",
+        "source": "counter_circuit_avoid_idle_after_pot_ready",
+        "target": "counter_coordinated_delivery_pipeline",
+        "edge_type": "prerequisite",
+        "confidence": 0.7,
+        "rationale": "Node B is a basic failure-avoidance pattern: when a pot is ready and you’re empty-handed, immediately convert it to a delivery by doing pickup_dish → fill_dish_with_soup → deliver_soup, avoiding idle time or putting dishes back. Node A is a higher-level coordinated role strategy where one agent handles delivery while the teammate maintains forward progress on the next cooking cycle. For coordinated delivery in A to work effectively, each agent must already execute the simple, non-idle delivery pipeline B whenever a pot is ready; B is essentially the foundational behavior that A builds on and extends with role coordination. Thus B functions as a prerequisite skill for A rather than merely co-occurring or improving it.",
+        "evidence": {
+          "shared_keywords": [
+            "counter_circuit",
+            "proagent-proagent",
+            "reward_or_delivery_nearby"
+          ],
+          "context_overlap": [
+            "layout",
+            "agent_pair",
+            "progress_status"
+          ],
+          "code_hint_overlap": [
+            "deliver_soup",
+            "fill_dish_with_soup",
+            "pickup_dish"
+          ]
+        },
+        "stats": {
+          "support_count": 1
+        }
+      },
+      {
+        "edge_id": "edge__counter_circuit_avoid_idle_after_pot_ready__co_occurs_with__counter_circuit_role_split_onion_vs_delivery",
+        "source": "counter_circuit_avoid_idle_after_pot_ready",
+        "target": "counter_circuit_role_split_onion_vs_delivery",
+        "edge_type": "co_occurs_with",
+        "confidence": 0.7,
+        "rationale": "Both skills describe complementary behaviors in the same layout and team setting: Node A establishes a role split where one agent specializes in delivery, and Node B specifies how to execute delivery efficiently when a pot is ready (avoid idling and immediately plate and deliver). Node A does not strictly enable Node B—agents can avoid idling at a ready pot even without a pre-defined role split—and Node B does not clearly fix a failure specific to role splitting. Instead, they naturally work together in the same delivery pipeline, so co_occurs_with is the best fit.",
+        "evidence": {
+          "shared_keywords": [
+            "counter_circuit",
+            "failure_avoidance_skill",
+            "proagent-proagent"
+          ],
+          "context_overlap": [
+            "layout",
+            "agent_pair"
+          ],
+          "code_hint_overlap": [
+            "deliver_soup",
+            "fill_dish_with_soup",
+            "pickup_dish"
+          ]
+        },
+        "stats": {
+          "support_count": 1
+        }
+      },
+      {
+        "edge_id": "edge__counter_circuit_avoid_idle_after_pot_ready__co_occurs_with__counter_circuit_restart_cycle_after_delivery",
+        "source": "counter_circuit_avoid_idle_after_pot_ready",
+        "target": "counter_circuit_restart_cycle_after_delivery",
+        "edge_type": "co_occurs_with",
+        "confidence": 0.68,
+        "rationale": "Both skills address time efficiency on the same layout but at different points in the loop: Node B focuses on quickly converting a ready pot into a delivery, while Node A focuses on immediately restarting the next cooking cycle after that delivery. They are complementary pieces of a high-throughput cycle and often appear together in successful play, but neither is a clear prerequisite for the other (pots can be ready without a just-finished delivery, and restarting the cycle does not directly enable avoiding idle when a pot is ready). There is also no explicit failure or inefficiency in B that A is designed to fix, so 'improves' is not appropriate. Thus 'co_occurs_with' is the best relation.",
+        "evidence": {
+          "shared_keywords": [
+            "counter_circuit",
+            "holding_nothing",
+            "proagent",
+            "proagent-proagent",
+            "reward_or_delivery_nearby"
+          ],
+          "context_overlap": [
+            "layout",
+            "agent_pair",
+            "self_status",
+            "progress_status"
+          ],
+          "code_hint_overlap": []
+        },
+        "stats": {
+          "support_count": 1
+        }
+      },
+      {
+        "edge_id": "edge__counter_circuit_pipeline_delivery_after_cooking__prerequisite__counter_circuit_restart_cycle_after_delivery",
+        "source": "counter_circuit_pipeline_delivery_after_cooking",
+        "target": "counter_circuit_restart_cycle_after_delivery",
+        "edge_type": "prerequisite",
+        "confidence": 0.79,
+        "rationale": "Node A covers the efficient delivery of a ready pot’s soup using an already-prepared dish, while Node B describes what to do immediately after that delivery to restart the cooking cycle. The temporal order is explicit: B occurs right after delivering soup, which is exactly the outcome of A. Successful application of A (timely delivery) sets up the post-delivery state (empty_or_reset pot, both agents holding nothing) in which B becomes applicable. A does not optimize or fix B; instead, it naturally precedes B in the repeated high-throughput loop. Thus A is a prerequisite for B in the delivery→restart cycle, not the other way around.",
+        "evidence": {
+          "shared_keywords": [
+            "counter_circuit",
+            "holding_nothing",
+            "proagent",
+            "proagent-proagent"
+          ],
+          "context_overlap": [
+            "layout",
+            "agent_pair",
+            "self_status",
+            "teammate_status",
+            "progress_status"
+          ],
+          "code_hint_overlap": []
+        },
+        "stats": {
+          "support_count": 1
+        }
+      },
+      {
+        "edge_id": "edge__counter_circuit_restart_cycle_after_delivery__co_occurs_with__counter_circuit_role_split_onion_vs_delivery",
+        "source": "counter_circuit_restart_cycle_after_delivery",
+        "target": "counter_circuit_role_split_onion_vs_delivery",
+        "edge_type": "co_occurs_with",
+        "confidence": 0.7,
+        "rationale": "Both skills support maintaining a high-throughput delivery chain on counter_circuit but address different aspects: Node A enforces ongoing role specialization (onion vs delivery runner) during normal parallel execution, while Node B handles the immediate transition after a delivery to quickly restart cooking. Neither clearly enables the other nor is framed as fixing a failure state of the other; instead they are complementary coordination patterns that are likely to appear together in successful play. Therefore co_occurs_with is more appropriate than prerequisite or improves in either direction.",
+        "evidence": {
+          "shared_keywords": [
+            "counter_circuit",
+            "high_throughput",
+            "proagent-proagent"
+          ],
+          "context_overlap": [
+            "layout",
+            "agent_pair"
+          ],
+          "code_hint_overlap": [
+            "pickup_onion",
+            "put_onion_in_pot"
+          ]
+        },
+        "stats": {
+          "support_count": 1
+        }
+      },
+      {
+        "edge_id": "edge__counter_circuit_pipeline_delivery_after_cooking__co_occurs_with__counter_circuit_wait_for_counter_supply_in_forced_role",
+        "source": "counter_circuit_pipeline_delivery_after_cooking",
+        "target": "counter_circuit_wait_for_counter_supply_in_forced_role",
+        "edge_type": "co_occurs_with",
+        "confidence": 0.7,
+        "rationale": "Both skills are complementary parts of the same counter_circuit pipeline strategy: B stabilizes the supply side by waiting at counters when constrained to counter pickups, while A executes fast delivery once a ready pot and plated dish are available. They support the same high-frequency +20 delivery pipeline but operate in different phases (awaiting supply vs. dish delivery). Neither clearly enables the other as a strict prerequisite, nor is one a corrective improvement over the other; they are coordination behaviors that often appear together in successful play.",
+        "evidence": {
+          "shared_keywords": [
+            "coordination_skill",
+            "counter_circuit",
+            "holding_nothing",
+            "proagent",
+            "proagent-proagent"
+          ],
+          "context_overlap": [
+            "layout",
+            "agent_pair",
+            "self_status"
+          ],
+          "code_hint_overlap": []
+        },
+        "stats": {
+          "support_count": 1
+        }
+      },
+      {
+        "edge_id": "edge__counter_circuit_role_split_onion_vs_delivery__prerequisite__counter_circuit_wait_for_counter_supply_in_forced_role",
+        "source": "counter_circuit_role_split_onion_vs_delivery",
+        "target": "counter_circuit_wait_for_counter_supply_in_forced_role",
+        "edge_type": "prerequisite",
+        "confidence": 0.78,
+        "rationale": "Node A defines and maintains a stable role-split delivery pipeline (onion supplier vs delivery runner). Node B is a waiting behavior that assumes such a pipeline and a teammate upstream near sources; its purpose is to preserve the timing of that established pipeline when counters are temporarily empty. Thus, the role specialization and pipeline of A logically precede and enable the specific waiting-for-supply behavior in B, making A a prerequisite for B rather than the reverse. They are complementary coordination skills, but B’s context (awaiting counter supply while teammate is upstream) only arises once the role-based pipeline from A is already in place.",
+        "evidence": {
+          "shared_keywords": [
+            "coordination_skill",
+            "counter_circuit",
+            "holding_onion_or_empty",
+            "proagent-proagent"
+          ],
+          "context_overlap": [
+            "layout",
+            "agent_pair",
+            "progress_status"
+          ],
+          "code_hint_overlap": []
+        },
+        "stats": {
+          "support_count": 1
+        }
+      },
+      {
+        "edge_id": "edge__counter_circuit_restart_cycle_after_delivery__co_occurs_with__counter_circuit_wait_for_counter_supply_in_forced_role",
+        "source": "counter_circuit_restart_cycle_after_delivery",
+        "target": "counter_circuit_wait_for_counter_supply_in_forced_role",
+        "edge_type": "co_occurs_with",
+        "confidence": 0.62,
+        "rationale": "Both skills are complementary components of the same high-throughput pipeline on counter_circuit with ProAgent-ProAgent: A stabilizes timing by waiting briefly when counters are empty, while B ensures rapid restart of the cooking cycle after delivery. Neither clearly enables the other as a prerequisite (each is applicable in distinct team phases: awaiting_counter_supply vs post_delivery_restart), nor is one an explicit improvement or fix for the other’s failure mode. They frequently support the same style of coordinated play, so co_occurs_with is the most appropriate relation.",
+        "evidence": {
+          "shared_keywords": [
+            "counter_circuit",
+            "holding_nothing",
+            "proagent",
+            "proagent-proagent"
+          ],
+          "context_overlap": [
+            "layout",
+            "agent_pair",
+            "self_status"
+          ],
+          "code_hint_overlap": []
+        },
+        "stats": {
+          "support_count": 1
+        }
+      },
+      {
+        "edge_id": "edge__counter_coordinated_delivery_pipeline__prerequisite__counter_circuit_restart_cycle_after_delivery",
+        "source": "counter_coordinated_delivery_pipeline",
+        "target": "counter_circuit_restart_cycle_after_delivery",
+        "edge_type": "prerequisite",
+        "confidence": 0.7,
+        "rationale": "Node A coordinates the roles for executing the dish delivery itself (pickup dish, fill with soup, deliver). Node B explicitly describes what to do immediately after a successful delivery to restart the cooking cycle. Logically, delivery must occur before a post-delivery restart can happen, and B’s context assumes a just-completed delivery (pot empty/reset, both agents holding nothing). Thus A’s coordinated delivery pipeline sets up the post-delivery state that enables B’s restart behavior. The reverse direction (B before A) is less appropriate because restarting the cycle does not directly enable the specific coordinated delivery pipeline; it simply prepares more soup for some future delivery, which could be handled by multiple possible delivery skills, not necessarily A. Hence A is best modeled as a prerequisite for B.",
+        "evidence": {
+          "shared_keywords": [
+            "counter_circuit",
+            "proagent-proagent",
+            "reward_or_delivery_nearby"
+          ],
+          "context_overlap": [
+            "layout",
+            "agent_pair",
+            "progress_status"
+          ],
+          "code_hint_overlap": []
+        },
+        "stats": {
+          "support_count": 1
+        }
+      },
+      {
+        "edge_id": "edge__counter_circuit_wait_for_counter_supply_in_forced_role__prerequisite__counter_coordinated_delivery_pipeline",
+        "source": "counter_circuit_wait_for_counter_supply_in_forced_role",
+        "target": "counter_coordinated_delivery_pipeline",
+        "edge_type": "prerequisite",
+        "confidence": 0.7,
+        "rationale": "Both skills are coordination skills on counter_circuit with ProAgent-ProAgent and a stable pipeline. Node B teaches the downstream agent to briefly wait at counters for upstream supply (onions/dishes) instead of wandering, explicitly to maintain pipeline timing for repeated high-value deliveries. Node A assumes such a stable, complementary-role pipeline is already functioning so that one agent can reliably deliver soup while the other maintains forward cooking progress. Thus, the disciplined waiting and pipeline-stability behavior in B helps establish and preserve the conditions under which the coordinated delivery pipeline in A can reliably operate, making B a reasonable prerequisite for A. The reverse direction (A as prerequisite for B) is weaker, since A does not specifically enable or address B’s waiting behavior.",
+        "evidence": {
+          "shared_keywords": [
+            "coordination_skill",
+            "counter_circuit",
+            "proagent-proagent"
+          ],
+          "context_overlap": [
+            "layout",
+            "agent_pair"
+          ],
+          "code_hint_overlap": []
+        },
+        "stats": {
+          "support_count": 1
+        }
+      }
+    ],
+    "episodes": [
+      0,
+      1
+    ]
+  },
+  "final_graph_snapshot_path": "/hpc2hdd/home/jchen873/ProAgent/src/test_entropy/counter_circuit_200_ProAgent_ProAgent_2ep/skill_graph_snapshots/final_skill_graph.json"
+}

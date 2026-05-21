@@ -1,0 +1,987 @@
+{
+  "artifact_type": "skill_graph_final_snapshot",
+  "source_skill_graph_path": "/hpc2hdd/home/jchen873/ProAgent/src/test_entropy/skill_graph_domains/coordination_ring__ProAgent__ProAgent/skill_graph.json",
+  "node_count": 7,
+  "edge_count": 23,
+  "nodes": [
+    {
+      "node_id": "coordination_ring_delivery_while_teammate_starts_next_pot",
+      "context": {
+        "layout": "coordination_ring",
+        "agent_pair": "ProAgent-ProAgent",
+        "team_phase": "delivery_to_next_cycle",
+        "pot_status": "ready_or_just_emptied",
+        "self_status": "holding_soup",
+        "teammate_status": "holding_onion_or_empty",
+        "progress_status": "reward_or_delivery_nearby"
+      },
+      "keywords": [
+        "coordination_ring",
+        "coordination",
+        "delivery",
+        "next_pot_start",
+        "parallel_tasks",
+        "fill_dish_with_soup",
+        "deliver_soup",
+        "pickup_onion",
+        "put_onion_in_pot",
+        "high_reward",
+        "delivery_and_next_pot_start",
+        "ProAgent-ProAgent",
+        "delivery_to_next_cycle",
+        "ready_or_just_emptied",
+        "holding_soup",
+        "holding_onion_or_empty",
+        "coordination_skill",
+        "relay",
+        "dish",
+        "place_obj_on_counter",
+        "shared_counter",
+        "division_of_roles",
+        "ready_soup",
+        "dish_delivery",
+        "ready",
+        "holding_nothing"
+      ],
+      "content": "On coordination_ring, when one soup is ready or just filled into a dish, one agent should commit to delivering that soup while the teammate immediately starts the next pot cycle by fetching and adding onions. This keeps both agents busy: the deliverer focuses on fill_dish_with_soup and deliver_soup, while the other moves onions toward the pot without waiting for the previous delivery to finish.",
+      "code_hint": [
+        "fill_dish_with_soup",
+        "deliver_soup",
+        "pickup_onion",
+        "put_onion_in_pot",
+        "pickup_dish",
+        "place_obj_on_counter"
+      ],
+      "stats": {
+        "support_count": 9,
+        "utility": 0.9588888888888888,
+        "confidence": 1.0
+      },
+      "memory_type": "coordination_skill"
+    },
+    {
+      "node_id": "coordination_ring_counter_relay_for_dishes_and_onions",
+      "context": {
+        "layout": "coordination_ring",
+        "agent_pair": "ProAgent-ProAgent",
+        "team_phase": "parallel_subtask_execution",
+        "pot_status": "needs_onions_or_empty",
+        "self_status": "holding_onion_or_empty",
+        "teammate_status": "idle_or_unclear",
+        "progress_status": "normal_progress"
+      },
+      "keywords": [
+        "coordination_ring",
+        "counter_relay",
+        "shared_counters",
+        "place_obj_on_counter",
+        "pickup_onion",
+        "pickup_dish",
+        "handoff",
+        "reduced_travel",
+        "coordination",
+        "relay_segment",
+        "ProAgent-ProAgent",
+        "parallel_subtask_execution",
+        "needs_onions_or_empty",
+        "holding_onion_or_empty",
+        "idle_or_unclear",
+        "normal_progress",
+        "coordination_skill",
+        "relay",
+        "counter",
+        "onion",
+        "put_onion_in_pot",
+        "parallel",
+        "division_of_labor",
+        "shared_counter"
+      ],
+      "content": "On coordination_ring, use the shared middle counters as relay points so that one agent stages onions or dishes on the counter and the partner picks them up nearby. When an agent is closer to supply (onion source or dish station) than to the pot or delivery, they should place_obj_on_counter instead of walking the whole loop, allowing the teammate to pickup_onion or pickup_dish from the relay and continue toward the pot or pass.",
+      "code_hint": [
+        "pickup_onion",
+        "place_obj_on_counter",
+        "pickup_dish",
+        "put_onion_in_pot"
+      ],
+      "stats": {
+        "support_count": 2,
+        "utility": 0.91,
+        "confidence": 0.93
+      },
+      "memory_type": "coordination_skill"
+    },
+    {
+      "node_id": "coordination_ring_scoring_chain_fill_and_deliver_when_ready",
+      "context": {
+        "layout": "coordination_ring",
+        "agent_pair": "ProAgent-ProAgent",
+        "team_phase": "dish_delivery",
+        "pot_status": "ready",
+        "self_status": "holding_nothing",
+        "teammate_status": "holding_onion_or_empty",
+        "progress_status": "reward_or_delivery_nearby"
+      },
+      "keywords": [
+        "coordination_ring",
+        "scoring",
+        "delivery",
+        "ready_pot",
+        "pickup_dish",
+        "fill_dish_with_soup",
+        "deliver_soup",
+        "fast_score",
+        "reward_segment",
+        "ProAgent-ProAgent",
+        "dish_delivery",
+        "ready",
+        "holding_nothing",
+        "holding_onion_or_empty",
+        "reward_or_delivery_nearby",
+        "when",
+        "scoring_skill"
+      ],
+      "content": "When a pot on coordination_ring becomes ready and a clean dish is available or on a nearby counter, immediately take a dish, fill it from the pot, and deliver without extra counter placements. This shortens the ready-to-delivery window and frees the pot quickly for the next onion cycle.",
+      "code_hint": [
+        "pickup_dish",
+        "fill_dish_with_soup",
+        "deliver_soup"
+      ],
+      "stats": {
+        "support_count": 4,
+        "utility": 0.92,
+        "confidence": 0.9
+      },
+      "memory_type": "scoring_skill"
+    },
+    {
+      "node_id": "coordination_ring_transition_post_delivery_refill_pot_with_onions",
+      "context": {
+        "layout": "coordination_ring",
+        "agent_pair": "ProAgent-ProAgent",
+        "team_phase": "post_delivery_restart",
+        "pot_status": "empty_or_reset",
+        "self_status": "holding_nothing",
+        "teammate_status": "idle_or_unclear",
+        "progress_status": "normal_progress"
+      },
+      "keywords": [
+        "coordination_ring",
+        "transition",
+        "post_delivery",
+        "restart_cycle",
+        "pickup_onion",
+        "put_onion_in_pot",
+        "continuous_flow",
+        "delivery_and_next_pot_start",
+        "ProAgent-ProAgent",
+        "post_delivery_restart",
+        "empty_or_reset",
+        "holding_nothing",
+        "idle_or_unclear",
+        "normal_progress",
+        "right",
+        "after",
+        "recovery_skill",
+        "onion_collection",
+        "transition_skill",
+        "empty_pot",
+        "pipeline_continuity"
+      ],
+      "content": "Right after delivering soup on coordination_ring, treat the pot as empty_or_reset and immediately start refilling it with onions instead of idling near the pass. Move toward the onion source or a relay counter, pick up an onion, and put_onion_in_pot to restart the cooking cycle.",
+      "code_hint": [
+        "pickup_onion",
+        "put_onion_in_pot"
+      ],
+      "stats": {
+        "support_count": 7,
+        "utility": 0.88,
+        "confidence": 0.95
+      },
+      "memory_type": "recovery_skill"
+    },
+    {
+      "node_id": "coordination_ring_wait_for_counter_supply_instead_of_long_walk",
+      "context": {
+        "layout": "coordination_ring",
+        "agent_pair": "ProAgent-ProAgent",
+        "team_phase": "awaiting_counter_supply",
+        "pot_status": "needs_onions_or_empty",
+        "self_status": "holding_nothing",
+        "teammate_status": "holding_onion_or_empty",
+        "progress_status": "normal_progress"
+      },
+      "keywords": [
+        "coordination_ring",
+        "waiting",
+        "counter_supply",
+        "shared_counters",
+        "role_specialization",
+        "short_paths",
+        "relay",
+        "coordination_skill_support",
+        "ProAgent-ProAgent",
+        "awaiting_counter_supply",
+        "needs_onions_or_empty",
+        "holding_nothing",
+        "holding_onion_or_empty",
+        "normal_progress",
+        "your",
+        "role",
+        "waiting_skill"
+      ],
+      "content": "On coordination_ring, if your role is to use items from the shared middle counters and they are temporarily empty while the teammate is clearly closer to the supply stations, wait briefly near the counter instead of walking the full ring to fetch onions or dishes yourself. This allows the teammate to restock the counter, keeping roles specialized and paths shorter.",
+      "code_hint": [
+        "wait(1)"
+      ],
+      "stats": {
+        "support_count": 1,
+        "utility": 0.75,
+        "confidence": 0.78
+      },
+      "memory_type": "waiting_skill"
+    },
+    {
+      "node_id": "coordination_ring_avoid_double_delivery_both_agents_with_dishes",
+      "context": {
+        "layout": "coordination_ring",
+        "agent_pair": "ProAgent-ProAgent",
+        "team_phase": "delivery_to_next_cycle",
+        "pot_status": "ready_or_just_emptied",
+        "self_status": "holding_nothing",
+        "teammate_status": "holding_soup",
+        "progress_status": "reward_or_delivery_nearby"
+      },
+      "keywords": [
+        "coordination_ring",
+        "failure_avoidance",
+        "double_delivery",
+        "congestion",
+        "delivery_area",
+        "next_pot_focus",
+        "place_obj_on_counter",
+        "pickup_onion",
+        "ProAgent-ProAgent",
+        "delivery_to_next_cycle",
+        "ready_or_just_emptied",
+        "holding_nothing",
+        "holding_soup",
+        "reward_or_delivery_nearby",
+        "when",
+        "one",
+        "failure_avoidance_skill"
+      ],
+      "content": "On coordination_ring, when one agent is already carrying a filled soup and moving toward delivery, the other agent should avoid immediately filling another dish from the same ready pot unless there is a clear path and time to deliver before burning. Instead, focus on starting the next onion cycle or staging items on counters to prevent congestion near the pass and duplicated delivery effort.",
+      "code_hint": [
+        "wait(1)"
+      ],
+      "stats": {
+        "support_count": 1,
+        "utility": 0.7,
+        "confidence": 0.7
+      },
+      "memory_type": "failure_avoidance_skill"
+    },
+    {
+      "node_id": "coordination_ring_wait_for_counter_supply_instead_of_crossing",
+      "context": {
+        "layout": "coordination_ring",
+        "agent_pair": "ProAgent-ProAgent",
+        "team_phase": "awaiting_counter_supply",
+        "pot_status": "needs_onions_or_empty",
+        "self_status": "holding_nothing",
+        "teammate_status": "holding_onion",
+        "progress_status": "normal_progress"
+      },
+      "keywords": [
+        "coordination_ring",
+        "waiting",
+        "counter_supply",
+        "relay",
+        "wait(1)",
+        "pickup_onion",
+        "put_onion_in_pot",
+        "avoid_crossing",
+        "waiting_skill",
+        "shared_counter",
+        "ProAgent-ProAgent",
+        "awaiting_counter_supply",
+        "needs_onions_or_empty",
+        "holding_nothing",
+        "holding_onion",
+        "normal_progress",
+        "failure_avoidance_skill"
+      ],
+      "content": "On coordination_ring when you are assigned to the pot/delivery side and counters are used as relays, avoid walking the long loop to the raw onion or dish source if you expect your teammate to stage items on the shared counter soon. If the pot needs onions_or_empty and your side has no onions available, wait briefly near the shared counter (wait(1)) so you can quickly pickup_onion or pickup_dish from the counter as soon as your partner places_obj_on_counter, instead of both agents crossing paths and wasting time.",
+      "code_hint": [
+        "wait(1)"
+      ],
+      "stats": {
+        "support_count": 2,
+        "utility": 0.8300000000000001,
+        "confidence": 0.8300000000000001
+      },
+      "memory_type": "failure_avoidance_skill"
+    }
+  ],
+  "edges": [
+    {
+      "edge_id": "edge__coordination_ring_scoring_chain_fill_and_deliver_when_ready__prerequisite__coordination_ring_delivery_while_teammate_starts_next_pot",
+      "source": "coordination_ring_scoring_chain_fill_and_deliver_when_ready",
+      "target": "coordination_ring_delivery_while_teammate_starts_next_pot",
+      "edge_type": "prerequisite",
+      "confidence": 0.73,
+      "rationale": "Node B defines the core fast scoring behavior when a pot is ready: quickly pickup_dish, fill_dish_with_soup, and deliver_soup to free the pot. Node A describes a more extended coordination pattern across the cycle: while one agent delivers the soup, the teammate immediately starts the next pot by fetching onions. For A to function as intended, the delivery side of that pattern must already follow the efficient scoring behavior described in B; otherwise the pot is not freed quickly and the overlap with starting the next pot is undermined. Thus, B (efficient fill-and-deliver when ready) is a prerequisite capability for the higher-level parallel delivery/next-pot-cycle coordination in A. They clearly relate in time (B happens at the moment of readiness; A spans delivery plus next-pot start), and A builds on B rather than correcting a failure, so prerequisite from B to A fits best.",
+      "evidence": {
+        "shared_keywords": [
+          "coordination_ring",
+          "deliver_soup",
+          "delivery",
+          "dish_delivery",
+          "fill_dish_with_soup",
+          "holding_nothing",
+          "holding_onion_or_empty",
+          "proagent-proagent",
+          "ready"
+        ],
+        "context_overlap": [
+          "agent_pair",
+          "layout",
+          "progress_status",
+          "teammate_status"
+        ],
+        "code_hint_overlap": [
+          "deliver_soup",
+          "fill_dish_with_soup",
+          "pickup_dish"
+        ]
+      },
+      "stats": {
+        "support_count": 2
+      }
+    },
+    {
+      "edge_id": "edge__coordination_ring_avoid_double_delivery_both_agents_with_dishes__prerequisite__coordination_ring_delivery_while_teammate_starts_next_pot",
+      "source": "coordination_ring_avoid_double_delivery_both_agents_with_dishes",
+      "target": "coordination_ring_delivery_while_teammate_starts_next_pot",
+      "edge_type": "prerequisite",
+      "confidence": 0.78,
+      "rationale": "Both nodes describe the same delivery-to-next-cycle phase on coordination_ring with Pro-Pro agents. Node B is a failure-avoidance rule: if one agent is already delivering soup, the partner should not create a second concurrent delivery from the same pot and instead focus on starting the next onion cycle or staging items. Node A is the positive, coordinated pattern where one agent delivers and the other immediately starts the next pot. To reliably execute the pattern in A without congestion or duplicated delivery effort, the constraint in B must first be respected: the second agent must choose NOT to also deliver and instead switch to prep/next-pot tasks. Thus, B acts as a prerequisite coordination constraint that enables the efficient division of labor described in A. The reverse (A as prerequisite for B) is weaker: avoiding double delivery is not dependent on already having the explicit parallel-delivery-next-pot pattern in place.",
+      "evidence": {
+        "shared_keywords": [
+          "coordination_ring",
+          "delivery_to_next_cycle",
+          "holding_nothing",
+          "holding_soup",
+          "pickup_onion",
+          "place_obj_on_counter",
+          "proagent-proagent",
+          "ready_or_just_emptied"
+        ],
+        "context_overlap": [
+          "agent_pair",
+          "layout",
+          "pot_status",
+          "progress_status",
+          "team_phase"
+        ],
+        "code_hint_overlap": []
+      },
+      "stats": {
+        "support_count": 2
+      }
+    },
+    {
+      "edge_id": "edge__coordination_ring_transition_post_delivery_refill_pot_with_onions__prerequisite__coordination_ring_delivery_while_teammate_starts_next_pot",
+      "source": "coordination_ring_transition_post_delivery_refill_pot_with_onions",
+      "target": "coordination_ring_delivery_while_teammate_starts_next_pot",
+      "edge_type": "prerequisite",
+      "confidence": 0.7,
+      "rationale": "Node B describes the basic post-delivery behavior: after delivering soup, immediately restart the pot by fetching and adding onions instead of idling. Node A describes a more coordinated pattern where, while one agent delivers, the teammate is already starting the next pot. For A to function smoothly, both agents must reliably transition to refilling pots after deliveries, which is exactly the behavior encoded in B. Thus B is a foundational transition skill that enables the continuous parallel workflow in A, making B a prerequisite for A. The reverse (A as prerequisite for B) is weaker because B can be used independently as a simple recovery/post-delivery rule.",
+      "evidence": {
+        "shared_keywords": [
+          "coordination_ring",
+          "delivery_and_next_pot_start",
+          "pickup_onion",
+          "proagent-proagent",
+          "put_onion_in_pot"
+        ],
+        "context_overlap": [
+          "layout",
+          "agent_pair"
+        ],
+        "code_hint_overlap": [
+          "pickup_onion",
+          "put_onion_in_pot"
+        ]
+      },
+      "stats": {
+        "support_count": 1
+      }
+    },
+    {
+      "edge_id": "edge__coordination_ring_counter_relay_for_dishes_and_onions__co_occurs_with__coordination_ring_transition_post_delivery_refill_pot_with_onions",
+      "source": "coordination_ring_counter_relay_for_dishes_and_onions",
+      "target": "coordination_ring_transition_post_delivery_refill_pot_with_onions",
+      "edge_type": "co_occurs_with",
+      "confidence": 0.62,
+      "rationale": "Both skills operate on the same layout with the same agent pairing and both concern moving onions toward the pot, but they address different aspects: Node B is a temporal transition skill immediately after delivery (when to restart refilling), while Node A is a spatial coordination/efficiency pattern using counters as relay points (how to move onions/dishes efficiently). Neither clearly must precede the other, and Node A does not explicitly fix a failure or inefficiency described in Node B. They are complementary and likely to be used together in a smooth pipeline, so co_occurs_with is the most appropriate relation.",
+      "evidence": {
+        "shared_keywords": [
+          "coordination_ring",
+          "idle_or_unclear",
+          "normal_progress",
+          "pickup_onion",
+          "proagent-proagent",
+          "put_onion_in_pot"
+        ],
+        "context_overlap": [
+          "agent_pair",
+          "layout",
+          "progress_status",
+          "teammate_status"
+        ],
+        "code_hint_overlap": [
+          "pickup_onion",
+          "put_onion_in_pot"
+        ]
+      },
+      "stats": {
+        "support_count": 2
+      }
+    },
+    {
+      "edge_id": "edge__coordination_ring_counter_relay_for_dishes_and_onions__co_occurs_with__coordination_ring_delivery_while_teammate_starts_next_pot",
+      "source": "coordination_ring_counter_relay_for_dishes_and_onions",
+      "target": "coordination_ring_delivery_while_teammate_starts_next_pot",
+      "edge_type": "co_occurs_with",
+      "confidence": 0.7,
+      "rationale": "Both skills are complementary coordination patterns on the same layout with Pro–Pro agents: Node A coordinates role-splitting between delivery and starting the next pot cycle, while Node B optimizes movement via counter relays for onions and dishes. Neither is a clear temporal or enabling prerequisite for the other—the delivery/next-pot role split can be executed with or without relays, and relays can be used in many phases beyond the specific delivery-to-next-cycle moment described in A. Node B does not explicitly address a failure or inefficiency unique to A, but both patterns are likely to be used together in efficient play on coordination_ring, so co_occurs_with is most appropriate.",
+      "evidence": {
+        "shared_keywords": [
+          "coordination",
+          "coordination_ring",
+          "coordination_skill",
+          "holding_onion_or_empty",
+          "pickup_onion",
+          "place_obj_on_counter",
+          "proagent-proagent",
+          "put_onion_in_pot",
+          "relay",
+          "shared_counter"
+        ],
+        "context_overlap": [
+          "agent_pair",
+          "layout"
+        ],
+        "code_hint_overlap": [
+          "pickup_dish",
+          "pickup_onion",
+          "place_obj_on_counter",
+          "put_onion_in_pot"
+        ]
+      },
+      "stats": {
+        "support_count": 2
+      }
+    },
+    {
+      "edge_id": "edge__coordination_ring_counter_relay_for_dishes_and_onions__prerequisite__coordination_ring_wait_for_counter_supply_instead_of_long_walk",
+      "source": "coordination_ring_counter_relay_for_dishes_and_onions",
+      "target": "coordination_ring_wait_for_counter_supply_instead_of_long_walk",
+      "edge_type": "prerequisite",
+      "confidence": 0.82,
+      "rationale": "Node A defines the core relay behavior where one agent stages onions/dishes on the middle counters and the partner picks them up, reducing travel. Node B is a supporting waiting behavior that is only sensible if the team is already using (or intends to use) the counter relay strategy: the agent waits by the counter specifically to receive items that the teammate will place there. Without the relay pattern in A, the waiting behavior in B would be ineffective or irrational; with A, B helps maintain the division of roles and short paths. Thus, A functionally enables B and is best modeled as a prerequisite rather than an improvement or mere co-occurrence. The reverse direction (B → A) does not make sense, since waiting by an unused counter does not enable the relay strategy.",
+      "evidence": {
+        "shared_keywords": [
+          "coordination_ring",
+          "holding_onion_or_empty",
+          "needs_onions_or_empty",
+          "normal_progress",
+          "proagent-proagent",
+          "relay",
+          "shared_counters"
+        ],
+        "context_overlap": [
+          "agent_pair",
+          "layout",
+          "pot_status",
+          "progress_status"
+        ],
+        "code_hint_overlap": []
+      },
+      "stats": {
+        "support_count": 2
+      }
+    },
+    {
+      "edge_id": "edge__coordination_ring_avoid_double_delivery_both_agents_with_dishes__improves__coordination_ring_scoring_chain_fill_and_deliver_when_ready",
+      "source": "coordination_ring_avoid_double_delivery_both_agents_with_dishes",
+      "target": "coordination_ring_scoring_chain_fill_and_deliver_when_ready",
+      "edge_type": "improves",
+      "confidence": 0.78,
+      "rationale": "Both skills operate on coordination_ring around ready pots and soup delivery with two ProAgents. Node A pushes for immediate, aggressive dish filling and delivery to shorten the ready-to-delivery window. Node B explicitly addresses a failure/inefficiency mode of that behavior: double delivery attempts, congestion near the pass, and duplicated effort when one agent is already delivering soup. B refines and constrains A’s behavior so that only one agent commits to delivery while the other shifts to starting the next cycle or staging items. This is a classic improvement relation rather than a prerequisite (A does not depend on B to function) or simple co-occurrence. The direction from B → A is better because B modifies/optimizes the more general scoring behavior in A.",
+      "evidence": {
+        "shared_keywords": [
+          "coordination_ring",
+          "holding_nothing",
+          "proagent-proagent",
+          "reward_or_delivery_nearby",
+          "when"
+        ],
+        "context_overlap": [
+          "layout",
+          "agent_pair",
+          "self_status",
+          "progress_status"
+        ],
+        "code_hint_overlap": []
+      },
+      "stats": {
+        "support_count": 1
+      }
+    },
+    {
+      "edge_id": "edge__coordination_ring_counter_relay_for_dishes_and_onions__co_occurs_with__coordination_ring_scoring_chain_fill_and_deliver_when_ready",
+      "source": "coordination_ring_counter_relay_for_dishes_and_onions",
+      "target": "coordination_ring_scoring_chain_fill_and_deliver_when_ready",
+      "edge_type": "co_occurs_with",
+      "confidence": 0.7,
+      "rationale": "Both skills are complementary parts of an efficient pipeline on the same coordination_ring layout. Node A optimizes how onions and dishes are relayed via counters during parallel subtask execution, while Node B optimizes what to do once the pot is ready and a dish is available. Neither skill clearly enables the other—counter relays can be used independently of the specific ready-pot delivery behavior, and the fast fill-and-deliver behavior can be applied even without relay staging. They frequently support the same overall strategy of continuous soup production and rapid scoring but do not form a strict prerequisite or improvement relation, so co_occurs_with is most appropriate.",
+      "evidence": {
+        "shared_keywords": [
+          "coordination_ring",
+          "holding_onion_or_empty",
+          "pickup_dish",
+          "proagent-proagent"
+        ],
+        "context_overlap": [
+          "agent_pair",
+          "layout"
+        ],
+        "code_hint_overlap": [
+          "pickup_dish"
+        ]
+      },
+      "stats": {
+        "support_count": 2
+      }
+    },
+    {
+      "edge_id": "edge__coordination_ring_scoring_chain_fill_and_deliver_when_ready__co_occurs_with__coordination_ring_wait_for_counter_supply_instead_of_long_walk",
+      "source": "coordination_ring_scoring_chain_fill_and_deliver_when_ready",
+      "target": "coordination_ring_wait_for_counter_supply_instead_of_long_walk",
+      "edge_type": "co_occurs_with",
+      "confidence": 0.63,
+      "rationale": "Both skills describe complementary role-specialized behaviors on the coordination_ring layout with ProAgent–ProAgent: Node A optimizes fast scoring and pot turnover when a ready pot and dish are available; Node B optimizes efficiency during downtime by waiting at the shared counters instead of doing long supply walks. They support the same overall strategy (short paths, role specialization, efficient use of counters) but apply in different phases (dish_delivery vs awaiting_counter_supply), and neither clearly enables nor fixes failure in the other. Thus they frequently co-occur within the same style of coordinated play, but there is no strong prerequisite or improvement direction in either order.",
+      "evidence": {
+        "shared_keywords": [
+          "coordination_ring",
+          "holding_nothing",
+          "holding_onion_or_empty",
+          "proagent-proagent"
+        ],
+        "context_overlap": [
+          "agent_pair",
+          "layout",
+          "self_status",
+          "teammate_status"
+        ],
+        "code_hint_overlap": []
+      },
+      "stats": {
+        "support_count": 2
+      }
+    },
+    {
+      "edge_id": "edge__coordination_ring_transition_post_delivery_refill_pot_with_onions__co_occurs_with__coordination_ring_wait_for_counter_supply_instead_of_long_walk",
+      "source": "coordination_ring_transition_post_delivery_refill_pot_with_onions",
+      "target": "coordination_ring_wait_for_counter_supply_instead_of_long_walk",
+      "edge_type": "co_occurs_with",
+      "confidence": 0.64,
+      "rationale": "Both skills address coordination and flow on the coordination_ring layout with ProAgent–ProAgent teams, but in different role contexts. Node A covers the active refilling behavior right after a delivery (going to get onions and restart the pot), while Node B covers the complementary behavior of a counter-focused agent waiting at shared counters instead of making long trips. They are complementary patterns for division of labor and can appear in the same high-performing strategies, yet neither is a strict prerequisite for the other, nor does one clearly resolve a failure of the other. This fits a co_occurs_with relation better than prerequisite or improves.",
+      "evidence": {
+        "shared_keywords": [
+          "coordination_ring",
+          "holding_nothing",
+          "normal_progress",
+          "proagent-proagent"
+        ],
+        "context_overlap": [
+          "agent_pair",
+          "layout",
+          "progress_status",
+          "self_status"
+        ],
+        "code_hint_overlap": []
+      },
+      "stats": {
+        "support_count": 2
+      }
+    },
+    {
+      "edge_id": "edge__coordination_ring_avoid_double_delivery_both_agents_with_dishes__co_occurs_with__coordination_ring_wait_for_counter_supply_instead_of_long_walk",
+      "source": "coordination_ring_avoid_double_delivery_both_agents_with_dishes",
+      "target": "coordination_ring_wait_for_counter_supply_instead_of_long_walk",
+      "edge_type": "co_occurs_with",
+      "confidence": 0.62,
+      "rationale": "Both skills are coordination patterns on the same coordination_ring layout for ProAgent–ProAgent teams, but they address different phases: A deals with waiting at shared counters during supply/fetching, while B deals with avoiding double delivery and congestion during soup delivery/next cycle. Neither clearly enables or fixes the other; they are complementary behaviors that can appear in the same high-level cooperative strategy, so co_occurs_with is more appropriate than prerequisite or improves.",
+      "evidence": {
+        "shared_keywords": [
+          "coordination_ring",
+          "holding_nothing",
+          "proagent-proagent"
+        ],
+        "context_overlap": [
+          "agent_pair",
+          "layout",
+          "self_status"
+        ],
+        "code_hint_overlap": [
+          "wait"
+        ]
+      },
+      "stats": {
+        "support_count": 2
+      }
+    },
+    {
+      "edge_id": "edge__coordination_ring_avoid_double_delivery_both_agents_with_dishes__prerequisite__coordination_ring_transition_post_delivery_refill_pot_with_onions",
+      "source": "coordination_ring_avoid_double_delivery_both_agents_with_dishes",
+      "target": "coordination_ring_transition_post_delivery_refill_pot_with_onions",
+      "edge_type": "prerequisite",
+      "confidence": 0.73,
+      "rationale": "Node B governs the decision at a ready or just-emptied pot when one agent already has soup: the other agent should avoid drawing another dish and instead redirect effort toward starting the next cycle (onions or staging). Node A is a concrete post-delivery restart behavior where an agent, after a delivery and with an empty/reset pot, immediately begins refilling with onions. For the team not to waste effort via double deliveries or congestion, the failure-avoidance policy in B should be applied first when the pot is ready and a teammate holds soup; only once the delivery is handled and the pot is effectively empty/reset is it appropriate to execute A’s refill-with-onions transition. Thus B acts as a coordination precondition that prevents misuse of the pot and enables the safe application of A, making B a prerequisite for A rather than the reverse. They are complementary aspects of the same delivery-to-next-cycle phase, but B clearly constrains and prepares the conditions under which A should be triggered.",
+      "evidence": {
+        "shared_keywords": [
+          "coordination_ring",
+          "holding_nothing",
+          "pickup_onion",
+          "proagent-proagent"
+        ],
+        "context_overlap": [
+          "agent_pair",
+          "layout",
+          "self_status"
+        ],
+        "code_hint_overlap": []
+      },
+      "stats": {
+        "support_count": 2
+      }
+    },
+    {
+      "edge_id": "edge__coordination_ring_avoid_double_delivery_both_agents_with_dishes__co_occurs_with__coordination_ring_counter_relay_for_dishes_and_onions",
+      "source": "coordination_ring_avoid_double_delivery_both_agents_with_dishes",
+      "target": "coordination_ring_counter_relay_for_dishes_and_onions",
+      "edge_type": "co_occurs_with",
+      "confidence": 0.62,
+      "rationale": "Both skills are coordination patterns specific to the coordination_ring layout and ProAgent–ProAgent teams. Node A optimizes travel and division of labor via counter relays for onions and dishes, while Node B prevents congestion and double delivery when one agent already carries soup. They can be used in the same games and complement overall coordination, but neither clearly enables the other (no explicit precondition) nor is B a fix for a failure state caused by A. They address different aspects: relay efficiency vs. delivery congestion. Thus the best relation is co_occurs_with rather than prerequisite or improves.",
+      "evidence": {
+        "shared_keywords": [
+          "coordination_ring",
+          "pickup_onion",
+          "place_obj_on_counter",
+          "proagent-proagent"
+        ],
+        "context_overlap": [
+          "agent_pair",
+          "layout"
+        ],
+        "code_hint_overlap": []
+      },
+      "stats": {
+        "support_count": 2
+      }
+    },
+    {
+      "edge_id": "edge__coordination_ring_delivery_while_teammate_starts_next_pot__co_occurs_with__coordination_ring_wait_for_counter_supply_instead_of_long_walk",
+      "source": "coordination_ring_delivery_while_teammate_starts_next_pot",
+      "target": "coordination_ring_wait_for_counter_supply_instead_of_long_walk",
+      "edge_type": "co_occurs_with",
+      "confidence": 0.7,
+      "rationale": "Both skills are complementary coordination patterns on the same layout and with the same ProAgent-ProAgent team: Node A defines parallel role specialization between deliverer and next-pot starter, while Node B refines how the counter-using role behaves when temporarily lacking supplies (waiting instead of doing a long walk). Neither skill clearly must precede the other, nor is B a direct fix for a failure mode explicitly described in A; instead, they describe compatible behaviors that can be active within the same strategy for efficient ring coordination. Thus they are best related as co-occurring coordination skills rather than prerequisite or improvement.",
+      "evidence": {
+        "shared_keywords": [
+          "coordination_ring",
+          "holding_nothing",
+          "holding_onion_or_empty",
+          "proagent-proagent",
+          "relay"
+        ],
+        "context_overlap": [
+          "agent_pair",
+          "layout",
+          "teammate_status"
+        ],
+        "code_hint_overlap": []
+      },
+      "stats": {
+        "support_count": 2
+      }
+    },
+    {
+      "edge_id": "edge__coordination_ring_scoring_chain_fill_and_deliver_when_ready__prerequisite__coordination_ring_transition_post_delivery_refill_pot_with_onions",
+      "source": "coordination_ring_scoring_chain_fill_and_deliver_when_ready",
+      "target": "coordination_ring_transition_post_delivery_refill_pot_with_onions",
+      "edge_type": "prerequisite",
+      "confidence": 0.82,
+      "rationale": "Node A covers the fast pickup–fill–deliver behavior when a pot is ready; Node B explicitly triggers \"right after delivering soup\" and starts the next onion cycle. Successful execution of A naturally precedes and enables the context for B (post-delivery, pot treated as empty/reset). B does not improve A, and both form consecutive stages of the same production pipeline rather than symmetric co-occurring skills, so A → B as a prerequisite is the most appropriate relation.",
+      "evidence": {
+        "shared_keywords": [
+          "coordination_ring",
+          "holding_nothing",
+          "proagent-proagent"
+        ],
+        "context_overlap": [
+          "agent_pair",
+          "layout",
+          "self_status"
+        ],
+        "code_hint_overlap": []
+      },
+      "stats": {
+        "support_count": 2
+      }
+    },
+    {
+      "edge_id": "edge__coordination_ring_wait_for_counter_supply_instead_of_crossing__co_occurs_with__coordination_ring_wait_for_counter_supply_instead_of_long_walk",
+      "source": "coordination_ring_wait_for_counter_supply_instead_of_crossing",
+      "target": "coordination_ring_wait_for_counter_supply_instead_of_long_walk",
+      "edge_type": "co_occurs_with",
+      "confidence": 0.82,
+      "rationale": "Both nodes describe the same high-level behavior on the coordination_ring layout: waiting near the shared counter instead of taking a long loop to the supply. Node A frames it as role-specialization and path-shortening when the teammate is closer to supply; Node B frames it as avoiding both agents crossing and wasting time, explicitly as a failure-avoidance skill. Neither clearly depends on the other as an enabling step, and neither is a correction to a specific failure in the other; they are complementary variants of the same waiting pattern under slightly different teammate-status assumptions. Thus they are best modeled as co-occurring, related skills rather than prerequisite or improvement relations.",
+      "evidence": {
+        "shared_keywords": [
+          "awaiting_counter_supply",
+          "coordination_ring",
+          "counter_supply",
+          "holding_nothing",
+          "needs_onions_or_empty",
+          "normal_progress",
+          "proagent-proagent",
+          "relay",
+          "waiting",
+          "waiting_skill"
+        ],
+        "context_overlap": [
+          "layout",
+          "agent_pair",
+          "team_phase",
+          "pot_status",
+          "self_status",
+          "progress_status"
+        ],
+        "code_hint_overlap": [
+          "wait"
+        ]
+      },
+      "stats": {
+        "support_count": 1
+      }
+    },
+    {
+      "edge_id": "edge__coordination_ring_counter_relay_for_dishes_and_onions__prerequisite__coordination_ring_wait_for_counter_supply_instead_of_crossing",
+      "source": "coordination_ring_counter_relay_for_dishes_and_onions",
+      "target": "coordination_ring_wait_for_counter_supply_instead_of_crossing",
+      "edge_type": "prerequisite",
+      "confidence": 0.83,
+      "rationale": "Node A establishes the use of shared middle counters as relay points (one agent stages onions/dishes, the other picks them up). Node B assumes that such a relay system is already in place (\"when ... counters are used as relays\") and refines behavior on the pot/delivery side by recommending waiting at the counter instead of crossing the loop. The waiting strategy in B only makes sense and becomes effective once the counter-relay behavior in A is adopted, so A functionally enables B. B does not improve A directly; instead, it optimizes the complementary role given A’s relay pattern. Thus A is a prerequisite for B rather than the reverse, and they are more than mere co-occurring skills because B depends on the relay context defined by A.",
+      "evidence": {
+        "shared_keywords": [
+          "coordination_ring",
+          "needs_onions_or_empty",
+          "normal_progress",
+          "pickup_onion",
+          "proagent-proagent",
+          "put_onion_in_pot",
+          "relay",
+          "shared_counter"
+        ],
+        "context_overlap": [
+          "layout",
+          "agent_pair",
+          "pot_status",
+          "progress_status"
+        ],
+        "code_hint_overlap": []
+      },
+      "stats": {
+        "support_count": 1
+      }
+    },
+    {
+      "edge_id": "edge__coordination_ring_delivery_while_teammate_starts_next_pot__co_occurs_with__coordination_ring_transition_post_delivery_refill_pot_with_onions",
+      "source": "coordination_ring_delivery_while_teammate_starts_next_pot",
+      "target": "coordination_ring_transition_post_delivery_refill_pot_with_onions",
+      "edge_type": "co_occurs_with",
+      "confidence": 0.68,
+      "rationale": "Both skills describe maintaining pipeline continuity on coordination_ring around delivery and restarting the next pot, but in slightly different coordination patterns. Node A covers parallelization where one agent delivers while the teammate already starts the next pot; Node B covers the deliverer immediately transitioning to refill the pot after delivering instead of idling. Neither clearly enables the other nor directly fixes a failure mode specific to the other; they are complementary strategies that can occur in overlapping team behaviors, so co_occurs_with is the most fitting relation.",
+      "evidence": {
+        "shared_keywords": [
+          "coordination_ring",
+          "delivery_and_next_pot_start",
+          "holding_nothing",
+          "pickup_onion",
+          "proagent-proagent",
+          "put_onion_in_pot"
+        ],
+        "context_overlap": [
+          "layout",
+          "agent_pair"
+        ],
+        "code_hint_overlap": [
+          "pickup_onion",
+          "put_onion_in_pot"
+        ]
+      },
+      "stats": {
+        "support_count": 1
+      }
+    },
+    {
+      "edge_id": "edge__coordination_ring_transition_post_delivery_refill_pot_with_onions__co_occurs_with__coordination_ring_wait_for_counter_supply_instead_of_crossing",
+      "source": "coordination_ring_transition_post_delivery_refill_pot_with_onions",
+      "target": "coordination_ring_wait_for_counter_supply_instead_of_crossing",
+      "edge_type": "co_occurs_with",
+      "confidence": 0.63,
+      "rationale": "Both skills apply on the coordination_ring layout with ProAgent-ProAgent teams and focus on maintaining an efficient onion supply/cooking cycle: Node A optimizes the immediate post-delivery transition by restarting pot refilling, while Node B optimizes how the pot-side agent obtains onions via counter relay instead of crossing. Neither is a clear temporal prerequisite for the other (you can wait for counter supply without having just delivered soup, and you can do a post-delivery refill even when not relying on counter relay). Node B is framed as a failure-avoidance/waiting strategy, but it does not specifically address a problem caused by Node A. They are complementary strategies for continuous flow and non-crossing behavior on the same layout, so co_occurs_with is the best fit.",
+      "evidence": {
+        "shared_keywords": [
+          "coordination_ring",
+          "holding_nothing",
+          "normal_progress",
+          "pickup_onion",
+          "proagent-proagent",
+          "put_onion_in_pot"
+        ],
+        "context_overlap": [
+          "layout",
+          "agent_pair",
+          "self_status",
+          "progress_status"
+        ],
+        "code_hint_overlap": []
+      },
+      "stats": {
+        "support_count": 1
+      }
+    },
+    {
+      "edge_id": "edge__coordination_ring_avoid_double_delivery_both_agents_with_dishes__co_occurs_with__coordination_ring_wait_for_counter_supply_instead_of_crossing",
+      "source": "coordination_ring_avoid_double_delivery_both_agents_with_dishes",
+      "target": "coordination_ring_wait_for_counter_supply_instead_of_crossing",
+      "edge_type": "co_occurs_with",
+      "confidence": 0.72,
+      "rationale": "Both skills are coordination_ring failure-avoidance patterns that use brief waiting to reduce congestion and inefficiency: Node A avoids double delivery / congestion near the pass when a teammate is already delivering soup, while Node B avoids unnecessary crossing by waiting for counter relay supply. They are complementary aspects of good division-of-labor behavior but occur in different phases (delivery_to_next_cycle vs awaiting_counter_supply). Neither is a clear prerequisite for the other, and neither is designed as a direct improvement to the other’s specific failure mode, so co_occurs_with is the most appropriate relation.",
+      "evidence": {
+        "shared_keywords": [
+          "coordination_ring",
+          "failure_avoidance_skill",
+          "holding_nothing",
+          "pickup_onion",
+          "proagent-proagent"
+        ],
+        "context_overlap": [
+          "layout",
+          "agent_pair",
+          "self_status"
+        ],
+        "code_hint_overlap": [
+          "wait"
+        ]
+      },
+      "stats": {
+        "support_count": 1
+      }
+    },
+    {
+      "edge_id": "edge__coordination_ring_delivery_while_teammate_starts_next_pot__co_occurs_with__coordination_ring_wait_for_counter_supply_instead_of_crossing",
+      "source": "coordination_ring_delivery_while_teammate_starts_next_pot",
+      "target": "coordination_ring_wait_for_counter_supply_instead_of_crossing",
+      "edge_type": "co_occurs_with",
+      "confidence": 0.62,
+      "rationale": "Both skills are coordination patterns on coordination_ring with ProAgent-ProAgent, using the shared counter and division of roles (deliverer vs pot/onion side). Node A optimizes parallelization when a soup is ready: one agent delivers while the other starts the next pot. Node B optimizes the same relay-based division of labor by having the pot-side agent wait near the shared counter instead of crossing the loop when expecting a counter delivery. They are complementary behaviors in the same high-level strategy (relay via counters, avoid crossing, maintain roles), but neither is a strict prerequisite for the other, and B is not explicitly described as a fix for failures or inefficiencies in A. Thus they are best modeled as co_occurring coordination skills rather than prerequisite or improvement in either direction.",
+      "evidence": {
+        "shared_keywords": [
+          "coordination_ring",
+          "holding_nothing",
+          "pickup_onion",
+          "proagent-proagent",
+          "put_onion_in_pot",
+          "relay",
+          "shared_counter"
+        ],
+        "context_overlap": [
+          "layout",
+          "agent_pair"
+        ],
+        "code_hint_overlap": []
+      },
+      "stats": {
+        "support_count": 1
+      }
+    },
+    {
+      "edge_id": "edge__coordination_ring_avoid_double_delivery_both_agents_with_dishes__prerequisite__coordination_ring_scoring_chain_fill_and_deliver_when_ready",
+      "source": "coordination_ring_avoid_double_delivery_both_agents_with_dishes",
+      "target": "coordination_ring_scoring_chain_fill_and_deliver_when_ready",
+      "edge_type": "prerequisite",
+      "confidence": 0.7,
+      "rationale": "Both skills concern what to do when a pot is ready and dishes/soup are being delivered. Node A pushes for immediate fill-and-deliver to shorten the ready-to-delivery window, while Node B adds a coordination constraint: if a teammate is already delivering soup, the other agent should avoid creating a second simultaneous delivery unless clearly safe and instead start the next cycle or stage items. Thus B acts as a gating/coordination condition that should be applied before (or alongside) the aggressive scoring behavior of A so that A does not cause double-delivery congestion. This is best modeled as B being a prerequisite that refines when A should be executed, rather than a pure co-occurrence or improvement in reaction to failure, because B defines the safe conditions under which A’s immediate delivery is appropriate.",
+      "evidence": {
+        "shared_keywords": [
+          "coordination_ring",
+          "holding_nothing",
+          "proagent-proagent",
+          "reward_or_delivery_nearby",
+          "when"
+        ],
+        "context_overlap": [
+          "layout",
+          "agent_pair",
+          "self_status",
+          "progress_status"
+        ],
+        "code_hint_overlap": []
+      },
+      "stats": {
+        "support_count": 1
+      }
+    },
+    {
+      "edge_id": "edge__coordination_ring_scoring_chain_fill_and_deliver_when_ready__co_occurs_with__coordination_ring_wait_for_counter_supply_instead_of_crossing",
+      "source": "coordination_ring_scoring_chain_fill_and_deliver_when_ready",
+      "target": "coordination_ring_wait_for_counter_supply_instead_of_crossing",
+      "edge_type": "co_occurs_with",
+      "confidence": 0.63,
+      "rationale": "Both skills are for coordination_ring with ProAgent-ProAgent and a relay-counter strategy: Node A optimizes the ready-to-delivery window when a pot is ready and a dish is available; Node B optimizes waiting/relay behavior when the pot needs onions or is empty and you expect counter supply. They address different phases of the cycle (dish_delivery vs awaiting_counter_supply) and neither clearly enables the other nor fixes a failure mode of the other. They are complementary behaviors that commonly appear in the same coordinated strategy, so co_occurs_with is the best fit.",
+      "evidence": {
+        "shared_keywords": [
+          "coordination_ring",
+          "holding_nothing",
+          "proagent-proagent"
+        ],
+        "context_overlap": [
+          "layout",
+          "agent_pair",
+          "self_status"
+        ],
+        "code_hint_overlap": []
+      },
+      "stats": {
+        "support_count": 1
+      }
+    }
+  ],
+  "episodes": [
+    0,
+    1
+  ],
+  "domain": {
+    "layout": "coordination_ring",
+    "p0_algo": "ProAgent",
+    "p1_algo": "ProAgent",
+    "agent_pair": "ProAgent-ProAgent",
+    "domain_id": "coordination_ring__ProAgent__ProAgent"
+  }
+}

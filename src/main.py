@@ -491,6 +491,16 @@ if __name__ == '__main__':
     parser.add_argument('--mode', type=str, default='exp', choices=['exp', 'demo'], help='exp mode run step-by-step, demo mode run via traj')                                
     parser.add_argument('--save', type=boolean_argument, default=True, help='Whether save the result')
     parser.add_argument('--log_dir', type=str, default=None, help='dir to save result')
+    parser.add_argument(
+        '--skill_graph_domains_root',
+        type=str,
+        default=None,
+        help=(
+            'Root for per-domain skill_graph.json (default: '
+            'experiments/skill_graph_domains). When running from src/, use e.g. '
+            '../test_entropy/skill_graph_domains to keep graphs next to src/.'
+        ),
+    )
     parser.add_argument('--debug', type=boolean_argument, default=True, help='debug mode')
     parser.add_argument(
         '--skill_graph',

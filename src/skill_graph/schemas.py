@@ -35,6 +35,16 @@ STATS_DEFAULT = {
     "confidence": 0.5,
 }
 
+# Diverse case-memory categories for LLM extraction (stored on each node).
+ALLOWED_MEMORY_TYPES = frozenset({
+    "scoring_skill",
+    "coordination_skill",
+    "waiting_skill",
+    "transition_skill",
+    "failure_avoidance_skill",
+    "recovery_skill",
+})
+
 CONTEXT_KEYS = (
     "layout",
     "agent_pair",
@@ -81,8 +91,9 @@ def make_skill_node(
     content: str,
     code_hint: List[str],
     stats: Optional[Dict[str, Any]] = None,
+    memory_type: Optional[str] = None,
 ) -> Dict[str, Any]:
-    return {
+    node: Dict[str, Any] = {
         "node_id": node_id,
         "context": context,
         "keywords": list(keywords),
@@ -90,3 +101,6 @@ def make_skill_node(
         "code_hint": list(code_hint),
         "stats": stats or empty_stats(),
     }
+    if memory_type and memory_type in ALLOWED_MEMORY_TYPES:
+        node["memory_type"] = memory_type
+    return node

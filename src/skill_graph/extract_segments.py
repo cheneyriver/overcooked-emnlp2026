@@ -57,14 +57,110 @@ def _norm_ml(action: Any) -> Optional[str]:
     return s
 
 
+def _norm_completed_action(action: Any) -> Optional[str]:
+    """Normalize env/log action names to middle-level skills for segment evidence."""
+    if action is None:
+        return None
+    s = str(action).strip()
+    if not s:
+        return None
+    low = s.lower().replace("-", "_")
+    if low.startswith("wait"):
+        return "wait(1)" if "(" not in low else s
+    if "place" in low and "counter" in low:
+        return "place_obj_on_counter"
+    n = _norm_ml(action)
+    if n == "wait":
+        return "wait(1)"
+    return n
+
+
 def _collect_completed(step: Dict[str, Any]) -> List[str]:
     out = []
     for a in step.get("completed_ml_actions") or []:
-        if a is not None:
-            n = _norm_ml(a)
-            if n and n not in out:
-                out.append(n if n != "wait" else str(a))
+        n = _norm_completed_action(a)
+        if n and n not in out:
+            out.append(n)
     return out
+
+
+def _completed_in_timeline_window(
+    timeline: List[Dict[str, Any]],
+    t0: int,
+    t1: int,
+) -> List[str]:
+    """Aggregate completed MLAs from skill_timeline over [t0, t1] (deduped, ordered)."""
+    uniq: List[str] = []
+    for ev in timeline:
+        ts = int(ev.get("timestep", 0))
+        if not (t0 <= ts <= t1):
+            continue
+        for a in ev.get("completed_ml_actions") or []:
+            n = _norm_completed_action(a)
+            if n and n not in uniq:
+                uniq.append(n)
+    return uniq
+
+
+def _is_counter_relay_window(actions: List[str]) -> bool:
+    """True when scoring window shows counter staging + pickup handoff."""
+    has_place = "place_obj_on_counter" in actions
+    has_pickup = any(a in actions for a in ("pickup_onion", "pickup_dish"))
+    has_score_path = "deliver_soup" in actions or "fill_dish_with_soup" in actions
+    return bool(has_place and has_pickup and has_score_path)
+
+
+def _reward_pattern_and_summary(
+    pattern: str,
+    uniq: List[str],
+    *,
+    layout: str = "",
+) -> str:
+    if pattern == "delivery_and_next_pot_start":
+        return (
+            "One agent delivered soup while the other advanced the next pot cycle "
+            "(put onion or prepared next ingredients)."
+        )
+    if pattern == "dish_fill_then_delivery":
+        return "Dish fill then delivery in the scoring window."
+    if pattern == "counter_relay_before_delivery":
+        place_n = uniq.count("place_obj_on_counter")
+        return (
+            f"Shared counter relay before +20: place_obj_on_counter ({place_n}x) with "
+            "teammate pickup_onion/pickup_dish handoffs so agents stage items on middle "
+            "counters instead of both making long cross-map trips. "
+            f"Window also includes: {', '.join(uniq)}."
+        )
+    if layout == "counter_circuit" and _is_counter_relay_window(uniq):
+        return (
+            "Counter-circuit delivery window with counter staging and pickups "
+            f"({', '.join(uniq)})."
+        )
+    return "Coordinated soup delivery pipeline activity before scoring."
+
+
+def _infer_reward_pattern(
+    window_completed: List[str],
+    *,
+    raw_trace: Optional[List[Dict[str, Any]]],
+    t_reward: int,
+    layout: str = "",
+) -> str:
+    if "deliver_soup" in window_completed and (
+        "put_onion_in_pot" in window_completed or "pickup_onion" in window_completed
+    ):
+        return "delivery_and_next_pot_start"
+    if "put_onion_in_pot" in window_completed and "deliver_soup" in window_completed:
+        return "delivery_and_next_pot_start"
+    if "fill_dish_with_soup" in window_completed and "deliver_soup" in window_completed:
+        if _is_counter_relay_window(window_completed):
+            return "counter_relay_before_delivery"
+        return "dish_fill_then_delivery"
+    if _is_counter_relay_window(window_completed):
+        return "counter_relay_before_delivery"
+    if layout == "counter_circuit" and "place_obj_on_counter" in window_completed:
+        return "counter_relay_before_delivery"
+    return "delivery_event"
 
 
 def _agent_ml_pair(step: Dict[str, Any]) -> Tuple[Optional[str], Optional[str]]:
@@ -101,7 +197,7 @@ def _failure_pattern_for_bucket(bucket: Dict[str, Any]) -> str:
     return "invalid_skill_selection"
 
 
-def compress_segments(segments: List[Dict[str, Any]], max_per_type: int = 3) -> List[Dict[str, Any]]:
+def compress_segments(segments: List[Dict[str, Any]], max_per_type: int = 5) -> List[Dict[str, Any]]:
     """Keep highest-signal segments per type, then overall cap."""
     by_type: Dict[str, List[Dict[str, Any]]] = {}
     for seg in segments:
@@ -118,13 +214,15 @@ def compress_segments(segments: List[Dict[str, Any]], max_per_type: int = 3) -> 
         if seg["segment_type"] == "coordination_segment":
             r = float(sig.get("reward_delta") or 0)
             return r + (5 if sig.get("pattern") == "complementary_roles" else 2)
+        if seg["segment_type"] == "relay_segment":
+            return float(sig.get("reward_delta") or 0) + len(sig.get("completed_ml_actions") or []) * 3
         return 1.0
 
     compact = []
     for stype, group in by_type.items():
         group = sorted(group, key=_score, reverse=True)[:max_per_type]
         compact.extend(group)
-    return compact[:12]
+    return compact[:16]
 
 
 def extract_reward_segments(
@@ -158,49 +256,42 @@ def extract_reward_segments(
             horizon = (summary.get("metadata") or {}).get("horizon") or 400
             reward_steps.append((max(0, horizon - 1), int(total), ["deliver_soup"]))
 
+    layout = (summary.get("metadata") or {}).get("layout") or ""
+    timeline = summary.get("skill_timeline") or []
+
     for t_reward, r_delta, completed_at_reward in reward_steps:
         t0 = max(0, t_reward - REWARD_WINDOW_BEFORE)
         t1 = t_reward + REWARD_WINDOW_AFTER
         window_completed: List[str] = []
-        pattern = "delivery_event"
 
         if raw_trace:
             for step in raw_trace:
                 ts = int(step.get("timestep", 0))
                 if t0 <= ts <= t1:
                     window_completed.extend(_collect_completed(step))
-            p0, p1 = _agent_ml_pair(
-                next((s for s in raw_trace if int(s.get("timestep", 0)) == t_reward), {})
-            )
-            if "deliver_soup" in window_completed and (
-                "put_onion_in_pot" in window_completed or "pickup_onion" in window_completed
-            ):
-                pattern = "delivery_and_next_pot_start"
-            elif "put_onion_in_pot" in window_completed and "deliver_soup" in window_completed:
-                pattern = "delivery_and_next_pot_start"
-            elif "fill_dish_with_soup" in window_completed and "deliver_soup" in window_completed:
-                pattern = "dish_fill_then_delivery"
-        else:
-            window_completed = list(completed_at_reward)
-            if "deliver_soup" in window_completed:
-                pattern = "delivery_event"
+        elif timeline:
+            window_completed = _completed_in_timeline_window(timeline, t0, t1)
+        if not window_completed:
+            window_completed = [
+                _norm_completed_action(a)
+                for a in completed_at_reward
+                if _norm_completed_action(a)
+            ]
 
-        uniq = []
+        uniq: List[str] = []
         for x in window_completed:
-            if x not in uniq:
+            if x and x not in uniq:
                 uniq.append(x)
+
+        pattern = _infer_reward_pattern(
+            uniq, raw_trace=raw_trace, t_reward=t_reward, layout=layout
+        )
 
         summary_text = (
             f"Reward +{r_delta} near timestep {t_reward}. "
             f"Team completed: {', '.join(uniq) or 'deliver_soup'}. "
         )
-        if pattern == "delivery_and_next_pot_start":
-            summary_text += (
-                "One agent delivered soup while the other advanced the next pot cycle "
-                "(put onion or prepared next ingredients)."
-            )
-        else:
-            summary_text += "Coordinated soup delivery pipeline activity before scoring."
+        summary_text += _reward_pattern_and_summary(pattern, uniq, layout=layout)
 
         segments.append(
             make_candidate_segment(
@@ -218,6 +309,61 @@ def extract_reward_segments(
         seg_idx += 1
 
     return segments
+
+
+def extract_relay_segments(summary: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """
+    Emit one high-signal relay segment when skill_timeline shows counter handoff before delivery.
+    Makes counter-relay skills likely to appear in LLM extraction (counter_circuit and similar).
+    """
+    timeline = summary.get("skill_timeline") or []
+    if not timeline:
+        return []
+
+    layout = (summary.get("metadata") or {}).get("layout") or ""
+    deliver_times: List[int] = []
+    for ev in timeline:
+        comp = ev.get("completed_ml_actions") or []
+        if any(c == "deliver_soup" for c in comp if c):
+            deliver_times.append(int(ev.get("timestep", 0)))
+
+    best: Optional[Tuple[int, int, int, List[str], int]] = None
+    for t_reward in deliver_times:
+        t0 = max(0, t_reward - REWARD_WINDOW_BEFORE)
+        t1 = t_reward + REWARD_WINDOW_AFTER
+        window = _completed_in_timeline_window(timeline, t0, t1)
+        if not _is_counter_relay_window(window):
+            continue
+        score = window.count("place_obj_on_counter") * 3 + sum(
+            1 for a in window if a in ("pickup_onion", "pickup_dish", "deliver_soup")
+        )
+        if best is None or score > best[0]:
+            best = (score, t0, t1, window, t_reward)
+
+    if not best:
+        return []
+
+    _score, t0, t1, window, t_reward = best
+    summary_text = (
+        f"Counter relay handoff before delivery (layout={layout or 'unknown'}, "
+        f"timesteps {t0}-{t_reward}): agents used place_obj_on_counter on shared middle "
+        "counters so the partner could pickup_onion or pickup_dish nearby, reducing long "
+        f"cross-map walking. Completed in window: {', '.join(window)}."
+    )
+    return [
+        make_candidate_segment(
+            segment_id="seg_relay_0000",
+            segment_type="relay_segment",
+            timestep_range=[t0, t1],
+            summary=summary_text,
+            signals={
+                "reward_delta": 20,
+                "completed_ml_actions": window,
+                "pattern": "counter_relay_handoff",
+                "layout": layout,
+            },
+        )
+    ]
 
 
 def _failure_feedback_from_summary(
@@ -582,6 +728,7 @@ def extract_candidate_segments(
 ) -> List[Dict[str, Any]]:
     segments = []
     segments.extend(extract_reward_segments(summary, raw_trace))
+    segments.extend(extract_relay_segments(summary))
     segments.extend(extract_failure_segments(summary, raw_trace))
     segments.extend(extract_stagnation_segments(summary, raw_trace))
     segments.extend(extract_coordination_segments(summary, raw_trace))

@@ -9,10 +9,14 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from skill_graph.skill_extractor import (
+    MAX_NODES_PER_EPISODE,
+    MIN_NODES_PER_EPISODE,
     normalize_code_hint,
+    normalize_memory_type,
     prepare_skill_node_for_validation,
     validate_and_normalize_nodes,
 )
+from skill_graph.skill_llm_extractor import SYSTEM_PROMPT
 from skill_graph.skill_llm_extractor import _parse_json_object, generate_skill_nodes_with_llm
 
 EP0_RAW = """{
@@ -64,6 +68,19 @@ EP1_RAW = """{
     }
   ]
 }"""
+
+
+class TestMemoryTypeNormalize(unittest.TestCase):
+    def test_allowed_and_aliases(self):
+        self.assertEqual(normalize_memory_type("coordination_skill"), "coordination_skill")
+        self.assertEqual(normalize_memory_type("waiting"), "waiting_skill")
+        self.assertEqual(normalize_memory_type("recovery"), "recovery_skill")
+
+    def test_prompt_targets_more_nodes(self):
+        self.assertIn("4-8", SYSTEM_PROMPT)
+        self.assertIn("coordination_skill", SYSTEM_PROMPT)
+        self.assertGreaterEqual(MAX_NODES_PER_EPISODE, 8)
+        self.assertGreaterEqual(MIN_NODES_PER_EPISODE, 4)
 
 
 class TestCodeHintNormalize(unittest.TestCase):

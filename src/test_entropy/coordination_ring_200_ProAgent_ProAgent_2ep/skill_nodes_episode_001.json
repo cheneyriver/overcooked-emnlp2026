@@ -1,0 +1,350 @@
+{
+  "episode_id": 1,
+  "extraction_mode": "llm",
+  "metadata": {
+    "layout": "coordination_ring",
+    "p0_algo": "ProAgent",
+    "p1_algo": "ProAgent",
+    "horizon": 200,
+    "total_reward": 120
+  },
+  "candidate_segments": [
+    {
+      "segment_id": "seg_reward_0000",
+      "segment_type": "reward_segment",
+      "timestep_range": [
+        36,
+        61
+      ],
+      "summary": "Reward +20 near timestep 56. Team completed: put_onion_in_pot, pickup_onion, place_obj_on_counter, pickup_dish, fill_dish_with_soup, deliver_soup. One agent delivered soup while the other advanced the next pot cycle (put onion or prepared next ingredients).",
+      "signals": {
+        "reward_delta": 20,
+        "completed_ml_actions": [
+          "put_onion_in_pot",
+          "pickup_onion",
+          "place_obj_on_counter",
+          "pickup_dish",
+          "fill_dish_with_soup",
+          "deliver_soup"
+        ],
+        "pattern": "delivery_and_next_pot_start"
+      }
+    },
+    {
+      "segment_id": "seg_reward_0001",
+      "segment_type": "reward_segment",
+      "timestep_range": [
+        49,
+        74
+      ],
+      "summary": "Reward +20 near timestep 69. Team completed: fill_dish_with_soup, pickup_dish, place_obj_on_counter, deliver_soup, pickup_onion, put_onion_in_pot. One agent delivered soup while the other advanced the next pot cycle (put onion or prepared next ingredients).",
+      "signals": {
+        "reward_delta": 20,
+        "completed_ml_actions": [
+          "fill_dish_with_soup",
+          "pickup_dish",
+          "place_obj_on_counter",
+          "deliver_soup",
+          "pickup_onion",
+          "put_onion_in_pot"
+        ],
+        "pattern": "delivery_and_next_pot_start"
+      }
+    },
+    {
+      "segment_id": "seg_reward_0004",
+      "segment_type": "reward_segment",
+      "timestep_range": [
+        164,
+        189
+      ],
+      "summary": "Reward +20 near timestep 184. Team completed: pickup_dish, place_obj_on_counter, fill_dish_with_soup, pickup_onion, put_onion_in_pot, deliver_soup. One agent delivered soup while the other advanced the next pot cycle (put onion or prepared next ingredients).",
+      "signals": {
+        "reward_delta": 20,
+        "completed_ml_actions": [
+          "pickup_dish",
+          "place_obj_on_counter",
+          "fill_dish_with_soup",
+          "pickup_onion",
+          "put_onion_in_pot",
+          "deliver_soup"
+        ],
+        "pattern": "delivery_and_next_pot_start"
+      }
+    },
+    {
+      "segment_id": "seg_reward_0005",
+      "segment_type": "reward_segment",
+      "timestep_range": [
+        174,
+        199
+      ],
+      "summary": "Reward +20 near timestep 194. Team completed: fill_dish_with_soup, place_obj_on_counter, pickup_onion, put_onion_in_pot, deliver_soup, pickup_dish. One agent delivered soup while the other advanced the next pot cycle (put onion or prepared next ingredients).",
+      "signals": {
+        "reward_delta": 20,
+        "completed_ml_actions": [
+          "fill_dish_with_soup",
+          "place_obj_on_counter",
+          "pickup_onion",
+          "put_onion_in_pot",
+          "deliver_soup",
+          "pickup_dish"
+        ],
+        "pattern": "delivery_and_next_pot_start"
+      }
+    },
+    {
+      "segment_id": "seg_reward_0003",
+      "segment_type": "reward_segment",
+      "timestep_range": [
+        111,
+        136
+      ],
+      "summary": "Reward +20 near timestep 131. Team completed: pickup_dish, fill_dish_with_soup, deliver_soup, pickup_onion, put_onion_in_pot. One agent delivered soup while the other advanced the next pot cycle (put onion or prepared next ingredients).",
+      "signals": {
+        "reward_delta": 20,
+        "completed_ml_actions": [
+          "pickup_dish",
+          "fill_dish_with_soup",
+          "deliver_soup",
+          "pickup_onion",
+          "put_onion_in_pot"
+        ],
+        "pattern": "delivery_and_next_pot_start"
+      }
+    },
+    {
+      "segment_id": "seg_relay_0000",
+      "segment_type": "relay_segment",
+      "timestep_range": [
+        36,
+        61
+      ],
+      "summary": "Counter relay handoff before delivery (layout=coordination_ring, timesteps 36-56): agents used place_obj_on_counter on shared middle counters so the partner could pickup_onion or pickup_dish nearby, reducing long cross-map walking. Completed in window: put_onion_in_pot, pickup_onion, place_obj_on_counter, pickup_dish, fill_dish_with_soup, deliver_soup.",
+      "signals": {
+        "reward_delta": 20,
+        "completed_ml_actions": [
+          "put_onion_in_pot",
+          "pickup_onion",
+          "place_obj_on_counter",
+          "pickup_dish",
+          "fill_dish_with_soup",
+          "deliver_soup"
+        ],
+        "pattern": "counter_relay_handoff",
+        "layout": "coordination_ring"
+      }
+    }
+  ],
+  "skill_nodes": [
+    {
+      "node_id": "coordination_ring_counter_relay_onion_to_pot",
+      "context": {
+        "layout": "coordination_ring",
+        "agent_pair": "ProAgent-ProAgent",
+        "team_phase": "parallel_subtask_execution",
+        "pot_status": "needs_onions_or_empty",
+        "self_status": "holding_onion",
+        "teammate_status": "holding_nothing",
+        "progress_status": "normal_progress"
+      },
+      "keywords": [
+        "coordination_ring",
+        "relay",
+        "counter",
+        "onion",
+        "put_onion_in_pot",
+        "pickup_onion",
+        "place_obj_on_counter",
+        "parallel",
+        "division_of_labor",
+        "coordination_skill",
+        "reduced_travel",
+        "shared_counter",
+        "handoff",
+        "ProAgent-ProAgent",
+        "parallel_subtask_execution",
+        "needs_onions_or_empty"
+      ],
+      "content": "On coordination_ring, when teammates are far apart, use the shared middle counters as relay points for onions instead of walking the full loop. If you are closer to the onion source and your partner is nearer the pot, pick up an onion and place it on the central counter. Let the partner pick up_onion from that counter and put_onion_in_pot, so one agent focuses on gathering onions and the other on pot work and deliveries, reducing cross-map travel.",
+      "code_hint": [
+        "pickup_onion",
+        "place_obj_on_counter",
+        "pickup_onion",
+        "put_onion_in_pot"
+      ],
+      "stats": {
+        "support_count": 1,
+        "utility": 0.92,
+        "confidence": 0.9
+      },
+      "memory_type": "coordination_skill"
+    },
+    {
+      "node_id": "coordination_ring_counter_relay_dish_for_delivery",
+      "context": {
+        "layout": "coordination_ring",
+        "agent_pair": "ProAgent-ProAgent",
+        "team_phase": "dish_delivery",
+        "pot_status": "ready",
+        "self_status": "holding_soup",
+        "teammate_status": "holding_nothing",
+        "progress_status": "reward_or_delivery_nearby"
+      },
+      "keywords": [
+        "coordination_ring",
+        "relay",
+        "dish",
+        "delivery",
+        "fill_dish_with_soup",
+        "deliver_soup",
+        "place_obj_on_counter",
+        "shared_counter",
+        "division_of_roles",
+        "coordination_skill",
+        "ready_soup",
+        "ProAgent-ProAgent",
+        "dish_delivery",
+        "ready",
+        "holding_soup",
+        "holding_nothing",
+        "parallel_next_pot",
+        "pickup_dish",
+        "pickup_onion",
+        "put_onion_in_pot",
+        "delivery_and_next_pot_start",
+        "scoring_skill",
+        "pipeline",
+        "delivery_to_next_cycle",
+        "ready_or_just_emptied",
+        "holding_dish",
+        "holding_onion_or_empty"
+      ],
+      "content": "On coordination_ring, when a soup is ready and one agent is near the pot while the other is closer to the serving window, use a counter relay for dishes: the pot-side agent picks up a dish, fills it with soup, then places the filled dish on the shared middle counter instead of running to deliver. The delivery-side agent then picks up the dish from the counter and delivers_soup while the pot-side agent immediately starts or continues the next pot cycle.",
+      "code_hint": [
+        "pickup_dish",
+        "fill_dish_with_soup",
+        "place_obj_on_counter",
+        "deliver_soup",
+        "pickup_onion",
+        "put_onion_in_pot"
+      ],
+      "stats": {
+        "support_count": 5,
+        "utility": 0.966,
+        "confidence": 1.0
+      },
+      "memory_type": "coordination_skill"
+    },
+    {
+      "node_id": "coordination_ring_post_delivery_restart_onion_focus",
+      "context": {
+        "layout": "coordination_ring",
+        "agent_pair": "ProAgent-ProAgent",
+        "team_phase": "post_delivery_restart",
+        "pot_status": "empty_or_reset",
+        "self_status": "holding_nothing",
+        "teammate_status": "holding_nothing",
+        "progress_status": "normal_progress"
+      },
+      "keywords": [
+        "coordination_ring",
+        "post_delivery",
+        "restart_cycle",
+        "onion_collection",
+        "pickup_onion",
+        "put_onion_in_pot",
+        "transition_skill",
+        "empty_pot",
+        "pipeline_continuity",
+        "ProAgent-ProAgent",
+        "post_delivery_restart",
+        "empty_or_reset",
+        "holding_nothing",
+        "normal_progress",
+        "right",
+        "after",
+        "recovery_skill"
+      ],
+      "content": "Right after delivering soup on coordination_ring, immediately transition into restarting the next soup cycle instead of idling near the serving window. If the pot is empty_or_reset or only partially filled, move toward onion supply or counters, pickup_onion (or a staged onion from counter), and put_onion_in_pot to ensure the pot starts cooking again as soon as possible.",
+      "code_hint": [
+        "pickup_onion",
+        "put_onion_in_pot"
+      ],
+      "stats": {
+        "support_count": 3,
+        "utility": 0.88,
+        "confidence": 0.86
+      },
+      "memory_type": "recovery_skill"
+    },
+    {
+      "node_id": "coordination_ring_wait_for_counter_supply_instead_of_crossing",
+      "context": {
+        "layout": "coordination_ring",
+        "agent_pair": "ProAgent-ProAgent",
+        "team_phase": "awaiting_counter_supply",
+        "pot_status": "needs_onions_or_empty",
+        "self_status": "holding_nothing",
+        "teammate_status": "holding_onion",
+        "progress_status": "normal_progress"
+      },
+      "keywords": [
+        "coordination_ring",
+        "waiting",
+        "counter_supply",
+        "relay",
+        "wait(1)",
+        "pickup_onion",
+        "put_onion_in_pot",
+        "avoid_crossing",
+        "waiting_skill",
+        "shared_counter",
+        "ProAgent-ProAgent",
+        "awaiting_counter_supply",
+        "needs_onions_or_empty",
+        "holding_nothing",
+        "holding_onion",
+        "normal_progress",
+        "failure_avoidance_skill",
+        "failure_avoidance",
+        "role_overlap",
+        "avoid_duplicate_delivery",
+        "pickup_dish",
+        "parallel_roles",
+        "coordination",
+        "pipeline",
+        "parallel_subtask_execution",
+        "cooking_or_full",
+        "holding_soup"
+      ],
+      "content": "On coordination_ring when you are assigned to the pot/delivery side and counters are used as relays, avoid walking the long loop to the raw onion or dish source if you expect your teammate to stage items on the shared counter soon. If the pot needs onions_or_empty and your side has no onions available, wait briefly near the shared counter (wait(1)) so you can quickly pickup_onion or pickup_dish from the counter as soon as your partner places_obj_on_counter, instead of both agents crossing paths and wasting time.",
+      "code_hint": [
+        "wait(1)"
+      ],
+      "stats": {
+        "support_count": 2,
+        "utility": 0.8300000000000001,
+        "confidence": 0.8300000000000001
+      },
+      "memory_type": "failure_avoidance_skill"
+    }
+  ],
+  "llm_extraction": {
+    "model": "gpt-5.1",
+    "messages": [
+      {
+        "role": "system",
+        "content": "You are a skill-memory extractor for the Overcooked ProAgent team.\n\nYou receive structured summaries of ONE completed episode (candidate segments from logs).\nYour job is to distill 4-8 diverse reusable memory nodes for future Planner retrieval.\n\nEach node is a case-based memory, NOT executable code.\n\nYou must extract diverse memory types, not only scoring skills.\nPrefer a balanced set when evidence supports it:\n- scoring_skill: actions that directly lead to reward, such as delivery or pot loading.\n- coordination_skill: complementary role behavior between two agents.\n- waiting_skill: useful waiting behavior, such as holding a dish while soup is cooking without blocking the pot.\n- transition_skill: what to do after a phase changes, such as delivery -> refill.\n- failure_avoidance_skill: how to avoid repeated mistakes, blocking, duplicated roles, or wrong-object actions.\n- recovery_skill: how to recover from stagnation, low progress, or repeated failed preconditions.\n\nRules:\n- Output ONLY valid JSON (no markdown fences) as an object: {\"skill_nodes\": [ ... ]}\n- Target 4-8 nodes per episode when segments provide enough evidence; use fewer only if the episode is extremely short or nearly empty.\n- Each node MUST include memory_type (one of the six types above).\n- content: when this skill applies and what to do (plain English, specific, actionable).\n- code_hint: MUST be a JSON array of strings (never a single string), 1-5 lines, e.g.\n  [\"wait(1)\"] or [\"pickup_onion\", \"put_onion_in_pot\"]. Use ONLY these middle-level actions:\n  pickup_onion, pickup_dish, put_onion_in_pot, fill_dish_with_soup, deliver_soup,\n  place_obj_on_counter, wait (write as wait(1)). Never use \"N/A\".\n- For forced_coordination layout: Player 0 can ONLY pickup from counters. If counters lack\n  onions/dishes, the skill must say wait(1) for teammate supply — never recommend\n  pickup_onion when no onion is on counter.\n- Ground each node in specific segment evidence (reward, failure, stagnation, coordination, relay).\n- Do NOT copy generic soup-cycle lists without scene conditions.\n- When a segment pattern is counter_relay_before_delivery, counter_relay_handoff, or the summary\n  mentions place_obj_on_counter with pickup_onion/pickup_dish before deliver_soup (especially on\n  counter_circuit), you MUST include at least one coordination_skill node describing shared-counter\n  relay: stage with place_obj_on_counter, partner picks up from counter, then pot/delivery — NOT\n  \"avoid counter placements\" or \"without extra counter placements\" when evidence shows relay helped.\n- code_hint for relay skills: use place_obj_on_counter together with pickup_onion or pickup_dish\n  (state-conditioned); never start a chain with pickup_dish when the node context is holding_dish.\n- Avoid near-duplicate nodes: different memory_type or clearly different situation/action focus.\n- node_id: snake_case, prefix with layout short name (e.g. cramped_wait_with_dish_while_cooking).\n- context must include layout, agent_pair, team_phase, pot_status, self_status,\n  teammate_status, progress_status (use allowed enum values when possible).\n- keywords: 10-18 short tokens for retrieval (layout, agent_pair, phase, memory_type, failed skills).\n- stats: support_count (1), utility (0.0-1.0), confidence (0.0-1.0) — your confidence\n  that this skill helps future episodes.\n\nForbidden in nodes: evidence arrays, triggers, communication fields, prefer/avoid lists.\n"
+      },
+      {
+        "role": "user",
+        "content": "Extract 4-8 diverse skill memory nodes from this episode evidence. Include multiple memory_type categories when supported by segments (not only scoring_skill).\n\n# Episode metadata\n{\n  \"episode_id\": 1,\n  \"layout\": \"coordination_ring\",\n  \"p0_algo\": \"ProAgent\",\n  \"p1_algo\": \"ProAgent\",\n  \"agent_pair\": \"ProAgent-ProAgent\",\n  \"horizon\": 200,\n  \"total_reward\": 120,\n  \"episode_length\": 200\n}\n\n# Candidate segments (6 total, showing up to 12)\n{\"segment_id\": \"seg_reward_0000\", \"segment_type\": \"reward_segment\", \"timestep_range\": [36, 61], \"summary\": \"Reward +20 near timestep 56. Team completed: put_onion_in_pot, pickup_onion, place_obj_on_counter, pickup_dish, fill_dish_with_soup, deliver_soup. One agent delivered soup while the other advanced the next pot cycle (put onion or prepared next ingredients).\", \"signals\": {\"reward_delta\": 20, \"completed_ml_actions\": [\"put_onion_in_pot\", \"pickup_onion\", \"place_obj_on_counter\", \"pickup_dish\", \"fill_dish_with_soup\", \"deliver_soup\"], \"pattern\": \"delivery_and_next_pot_start\"}}\n{\"segment_id\": \"seg_reward_0001\", \"segment_type\": \"reward_segment\", \"timestep_range\": [49, 74], \"summary\": \"Reward +20 near timestep 69. Team completed: fill_dish_with_soup, pickup_dish, place_obj_on_counter, deliver_soup, pickup_onion, put_onion_in_pot. One agent delivered soup while the other advanced the next pot cycle (put onion or prepared next ingredients).\", \"signals\": {\"reward_delta\": 20, \"completed_ml_actions\": [\"fill_dish_with_soup\", \"pickup_dish\", \"place_obj_on_counter\", \"deliver_soup\", \"pickup_onion\", \"put_onion_in_pot\"], \"pattern\": \"delivery_and_next_pot_start\"}}\n{\"segment_id\": \"seg_reward_0004\", \"segment_type\": \"reward_segment\", \"timestep_range\": [164, 189], \"summary\": \"Reward +20 near timestep 184. Team completed: pickup_dish, place_obj_on_counter, fill_dish_with_soup, pickup_onion, put_onion_in_pot, deliver_soup. One agent delivered soup while the other advanced the next pot cycle (put onion or prepared next ingredients).\", \"signals\": {\"reward_delta\": 20, \"completed_ml_actions\": [\"pickup_dish\", \"place_obj_on_counter\", \"fill_dish_with_soup\", \"pickup_onion\", \"put_onion_in_pot\", \"deliver_soup\"], \"pattern\": \"delivery_and_next_pot_start\"}}\n{\"segment_id\": \"seg_reward_0005\", \"segment_type\": \"reward_segment\", \"timestep_range\": [174, 199], \"summary\": \"Reward +20 near timestep 194. Team completed: fill_dish_with_soup, place_obj_on_counter, pickup_onion, put_onion_in_pot, deliver_soup, pickup_dish. One agent delivered soup while the other advanced the next pot cycle (put onion or prepared next ingredients).\", \"signals\": {\"reward_delta\": 20, \"completed_ml_actions\": [\"fill_dish_with_soup\", \"place_obj_on_counter\", \"pickup_onion\", \"put_onion_in_pot\", \"deliver_soup\", \"pickup_dish\"], \"pattern\": \"delivery_and_next_pot_start\"}}\n{\"segment_id\": \"seg_reward_0003\", \"segment_type\": \"reward_segment\", \"timestep_range\": [111, 136], \"summary\": \"Reward +20 near timestep 131. Team completed: pickup_dish, fill_dish_with_soup, deliver_soup, pickup_onion, put_onion_in_pot. One agent delivered soup while the other advanced the next pot cycle (put onion or prepared next ingredients).\", \"signals\": {\"reward_delta\": 20, \"completed_ml_actions\": [\"pickup_dish\", \"fill_dish_with_soup\", \"deliver_soup\", \"pickup_onion\", \"put_onion_in_pot\"], \"pattern\": \"delivery_and_next_pot_start\"}}\n{\"segment_id\": \"seg_relay_0000\", \"segment_type\": \"relay_segment\", \"timestep_range\": [36, 61], \"summary\": \"Counter relay handoff before delivery (layout=coordination_ring, timesteps 36-56): agents used place_obj_on_counter on shared middle counters so the partner could pickup_onion or pickup_dish nearby, reducing long cross-map walking. Completed in window: put_onion_in_pot, pickup_onion, place_obj_on_counter, pickup_dish, fill_dish_with_soup, deliver_soup.\", \"signals\": {\"reward_delta\": 20, \"completed_ml_actions\": [\"put_onion_in_pot\", \"pickup_onion\", \"place_obj_on_counter\", \"pickup_dish\", \"fill_dish_with_soup\", \"deliver_soup\"], \"pattern\": \"counter_relay_handoff\", \"layout\": \"coordination_ring\"}}\n\n# Allowed context enums (use closest match)\nteam_phase: ['onion_collection', 'pot_cooking', 'dish_delivery', 'delivery_to_next_cycle', 'post_delivery_restart', 'role_switch_or_replanning', 'awaiting_counter_supply', 'parallel_subtask_execution', 'low_progress_or_stagnation', 'unknown']\npot_status: ['empty', 'has_1_onion', 'has_2_onions', 'full', 'cooking', 'ready', 'ready_or_just_emptied', 'cooking_or_full', 'needs_onions_or_empty', 'empty_or_reset', 'unknown']\nself_status: ['holding_nothing', 'holding_onion', 'holding_dish', 'holding_soup', 'holding_wrong_object', 'holding_onion_or_empty', 'idle_or_unclear', 'unknown']\nprogress_status: ['normal_progress', 'reward_or_delivery_nearby', 'long_no_progress', 'long_no_progress_after_delivery', 'low_progress_with_repeated_precondition_failure', 'unknown']\n\n# Allowed memory_type values (required on every node)\nmemory_type: ['coordination_skill', 'failure_avoidance_skill', 'recovery_skill', 'scoring_skill', 'transition_skill', 'waiting_skill']"
+      }
+    ],
+    "raw_response": "{\"skill_nodes\": [\n  {\n    \"node_id\": \"coordination_ring_counter_relay_onion_to_pot\",\n    \"memory_type\": \"coordination_skill\",\n    \"content\": \"On coordination_ring, when teammates are far apart, use the shared middle counters as relay points for onions instead of walking the full loop. If you are closer to the onion source and your partner is nearer the pot, pick up an onion and place it on the central counter. Let the partner pick up_onion from that counter and put_onion_in_pot, so one agent focuses on gathering onions and the other on pot work and deliveries, reducing cross-map travel.\",\n    \"code_hint\": [\n      \"pickup_onion\",\n      \"place_obj_on_counter\",\n      \"pickup_onion\",\n      \"put_onion_in_pot\"\n    ],\n    \"context\": {\n      \"layout\": \"coordination_ring\",\n      \"agent_pair\": \"ProAgent-ProAgent\",\n      \"team_phase\": \"parallel_subtask_execution\",\n      \"pot_status\": \"needs_onions_or_empty\",\n      \"self_status\": \"holding_onion\",\n      \"teammate_status\": \"holding_nothing\",\n      \"progress_status\": \"normal_progress\"\n    },\n    \"keywords\": [\n      \"coordination_ring\",\n      \"relay\",\n      \"counter\",\n      \"onion\",\n      \"put_onion_in_pot\",\n      \"pickup_onion\",\n      \"place_obj_on_counter\",\n      \"parallel\",\n      \"division_of_labor\",\n      \"coordination_skill\",\n      \"reduced_travel\",\n      \"shared_counter\",\n      \"handoff\"\n    ],\n    \"stats\": {\n      \"support_count\": 1,\n      \"utility\": 0.92,\n      \"confidence\": 0.9\n    }\n  },\n  {\n    \"node_id\": \"coordination_ring_counter_relay_dish_for_delivery\",\n    \"memory_type\": \"coordination_skill\",\n    \"content\": \"On coordination_ring, when a soup is ready and one agent is near the pot while the other is closer to the serving window, use a counter relay for dishes: the pot-side agent picks up a dish, fills it with soup, then places the filled dish on the shared middle counter instead of running to deliver. The delivery-side agent then picks up the dish from the counter and delivers_soup while the pot-side agent immediately starts or continues the next pot cycle.\",\n    \"code_hint\": [\n      \"pickup_dish\",\n      \"fill_dish_with_soup\",\n      \"place_obj_on_counter\",\n      \"pickup_dish\",\n      \"deliver_soup\"\n    ],\n    \"context\": {\n      \"layout\": \"coordination_ring\",\n      \"agent_pair\": \"ProAgent-ProAgent\",\n      \"team_phase\": \"dish_delivery\",\n      \"pot_status\": \"ready\",\n      \"self_status\": \"holding_soup\",\n      \"teammate_status\": \"holding_nothing\",\n      \"progress_status\": \"reward_or_delivery_nearby\"\n    },\n    \"keywords\": [\n      \"coordination_ring\",\n      \"relay\",\n      \"dish\",\n      \"delivery\",\n      \"fill_dish_with_soup\",\n      \"deliver_soup\",\n      \"place_obj_on_counter\",\n      \"shared_counter\",\n      \"division_of_roles\",\n      \"coordination_skill\",\n      \"ready_soup\"\n    ],\n    \"stats\": {\n      \"support_count\": 1,\n      \"utility\": 0.95,\n      \"confidence\": 0.92\n    }\n  },\n  {\n    \"node_id\": \"coordination_ring_delivery_with_parallel_next_pot\",\n    \"memory_type\": \"scoring_skill\",\n    \"content\": \"After a soup becomes ready on coordination_ring, have one agent commit to the full delivery chain while the other immediately advances the next pot cycle. The delivering agent picks up a dish, fills it with soup, and delivers_soup without detours. Meanwhile, the partner starts the next soup by pickup_onion and put_onion_in_pot (or continues filling the pot). This overlap keeps the pot nearly always cooking while deliveries happen.\",\n    \"code_hint\": [\n      \"pickup_dish\",\n      \"fill_dish_with_soup\",\n      \"deliver_soup\",\n      \"pickup_onion\",\n      \"put_onion_in_pot\"\n    ],\n    \"context\": {\n      \"layout\": \"coordination_ring\",\n      \"agent_pair\": \"ProAgent-ProAgent\",\n      \"team_phase\": \"delivery_to_next_cycle\",\n      \"pot_status\": \"ready_or_just_emptied\",\n      \"self_status\": \"holding_dish\",\n      \"teammate_status\": \"holding_onion_or_empty\",\n      \"progress_status\": \"reward_or_delivery_nearby\"\n    },\n    \"keywords\": [\n      \"coordination_ring\",\n      \"delivery\",\n      \"parallel_next_pot\",\n      \"pickup_dish\",\n      \"fill_dish_with_soup\",\n      \"deliver_soup\",\n      \"pickup_onion\",\n      \"put_onion_in_pot\",\n      \"delivery_and_next_pot_start\",\n      \"scoring_skill\",\n      \"pipeline\"\n    ],\n    \"stats\": {\n      \"support_count\": 4,\n      \"utility\": 0.97,\n      \"confidence\": 0.94\n    }\n  },\n  {\n    \"node_id\": \"coordination_ring_post_delivery_restart_onion_focus\",\n    \"memory_type\": \"transition_skill\",\n    \"content\": \"Right after delivering soup on coordination_ring, immediately transition into restarting the next soup cycle instead of idling near the serving window. If the pot is empty_or_reset or only partially filled, move toward onion supply or counters, pickup_onion (or a staged onion from counter), and put_onion_in_pot to ensure the pot starts cooking again as soon as possible.\",\n    \"code_hint\": [\n      \"pickup_onion\",\n      \"put_onion_in_pot\"\n    ],\n    \"context\": {\n      \"layout\": \"coordination_ring\",\n      \"agent_pair\": \"ProAgent-ProAgent\",\n      \"team_phase\": \"post_delivery_restart\",\n      \"pot_status\": \"empty_or_reset\",\n      \"self_status\": \"holding_nothing\",\n      \"teammate_status\": \"holding_nothing\",\n      \"progress_status\": \"normal_progress\"\n    },\n    \"keywords\": [\n      \"coordination_ring\",\n      \"post_delivery\",\n      \"restart_cycle\",\n      \"onion_collection\",\n      \"pickup_onion\",\n      \"put_onion_in_pot\",\n      \"transition_skill\",\n      \"empty_pot\",\n      \"pipeline_continuity\"\n    ],\n    \"stats\": {\n      \"support_count\": 3,\n      \"utility\": 0.88,\n      \"confidence\": 0.86\n    }\n  },\n  {\n    \"node_id\": \"coordination_ring_wait_for_counter_supply_instead_of_crossing\",\n    \"memory_type\": \"waiting_skill\",\n    \"content\": \"On coordination_ring when you are assigned to the pot/delivery side and counters are used as relays, avoid walking the long loop to the raw onion or dish source if you expect your teammate to stage items on the shared counter soon. If the pot needs onions_or_empty and your side has no onions available, wait briefly near the shared counter (wait(1)) so you can quickly pickup_onion or pickup_dish from the counter as soon as your partner places_obj_on_counter, instead of both agents crossing paths and wasting time.\",\n    \"code_hint\": [\n      \"wait(1)\",\n      \"pickup_onion\",\n      \"put_onion_in_pot\"\n    ],\n    \"context\": {\n      \"layout\": \"coordination_ring\",\n      \"agent_pair\": \"ProAgent-ProAgent\",\n      \"team_phase\": \"awaiting_counter_supply\",\n      \"pot_status\": \"needs_onions_or_empty\",\n      \"self_status\": \"holding_nothing\",\n      \"teammate_status\": \"holding_onion\",\n      \"progress_status\": \"normal_progress\"\n    },\n    \"keywords\": [\n      \"coordination_ring\",\n      \"waiting\",\n      \"counter_supply\",\n      \"relay\",\n      \"wait(1)\",\n      \"pickup_onion\",\n      \"put_onion_in_pot\",\n      \"avoid_crossing\",\n      \"waiting_skill\",\n      \"shared_counter\"\n    ],\n    \"stats\": {\n      \"support_count\": 1,\n      \"utility\": 0.8,\n      \"confidence\": 0.78\n    }\n  },\n  {\n    \"node_id\": \"coordination_ring_avoid_both_agents_on_same_task\",\n    \"memory_type\": \"failure_avoidance_skill\",\n    \"content\": \"On coordination_ring, avoid both agents committing to the same phase (e.g., both running to deliver or both fetching onions) when the relay pipeline is working. If you see your teammate already holding_soup or moving toward the serving window, stay on the pot/or onion side: focus on pickup_onion and put_onion_in_pot or preparing dishes instead of chasing the same delivery. This maintains continuous cooking and prevents duplicated work.\",\n    \"code_hint\": [\n      \"pickup_onion\",\n      \"put_onion_in_pot\",\n      \"pickup_dish\"\n    ],\n    \"context\": {\n      \"layout\": \"coordination_ring\",\n      \"agent_pair\": \"ProAgent-ProAgent\",\n      \"team_phase\": \"parallel_subtask_execution\",\n      \"pot_status\": \"cooking_or_full\",\n      \"self_status\": \"holding_nothing\",\n      \"teammate_status\": \"holding_soup\",\n      \"progress_status\": \"normal_progress\"\n    },\n    \"keywords\": [\n      \"coordination_ring\",\n      \"failure_avoidance\",\n      \"role_overlap\",\n      \"avoid_duplicate_delivery\",\n      \"pickup_onion\",\n      \"put_onion_in_pot\",\n      \"pickup_dish\",\n      \"parallel_roles\",\n      \"coordination\",\n      \"pipeline\"\n    ],\n    \"stats\": {\n      \"support_count\": 1,\n      \"utility\": 0.86,\n      \"confidence\": 0.8\n    }\n  }\n]}",
+    "parsed_skill_node_count": 6,
+    "normalization_fallback": null,
+    "raw_node_count": 6
+  }
+}

@@ -9,8 +9,10 @@ from typing import Any, Dict, List, Optional, Tuple
 from openai import OpenAI
 
 from .schemas import CONTEXT_KEYS, MIDDLE_LEVEL_SKILLS, empty_stats
+from .schemas import ALLOWED_MEMORY_TYPES
 from .skill_extractor import (
     MAX_NODES_PER_EPISODE,
+    MIN_NODES_PER_EPISODE,
     generate_skill_nodes_from_segments,
     prepare_skill_node_for_validation,
     validate_and_normalize_nodes,
@@ -70,11 +72,23 @@ ALLOWED_PROGRESS = (
 SYSTEM_PROMPT = """You are a skill-memory extractor for the Overcooked ProAgent team.
 
 You receive structured summaries of ONE completed episode (candidate segments from logs).
-Your job is to distill 1-3 reusable skill memory nodes for future Planner retrieval.
+Your job is to distill 4-8 diverse reusable memory nodes for future Planner retrieval.
+
+Each node is a case-based memory, NOT executable code.
+
+You must extract diverse memory types, not only scoring skills.
+Prefer a balanced set when evidence supports it:
+- scoring_skill: actions that directly lead to reward, such as delivery or pot loading.
+- coordination_skill: complementary role behavior between two agents.
+- waiting_skill: useful waiting behavior, such as holding a dish while soup is cooking without blocking the pot.
+- transition_skill: what to do after a phase changes, such as delivery -> refill.
+- failure_avoidance_skill: how to avoid repeated mistakes, blocking, duplicated roles, or wrong-object actions.
+- recovery_skill: how to recover from stagnation, low progress, or repeated failed preconditions.
 
 Rules:
 - Output ONLY valid JSON (no markdown fences) as an object: {"skill_nodes": [ ... ]}
-- Each node is a case-based memory, NOT executable code.
+- Target 4-8 nodes per episode when segments provide enough evidence; use fewer only if the episode is extremely short or nearly empty.
+- Each node MUST include memory_type (one of the six types above).
 - content: when this skill applies and what to do (plain English, specific, actionable).
 - code_hint: MUST be a JSON array of strings (never a single string), 1-5 lines, e.g.
   ["wait(1)"] or ["pickup_onion", "put_onion_in_pot"]. Use ONLY these middle-level actions:
@@ -83,13 +97,20 @@ Rules:
 - For forced_coordination layout: Player 0 can ONLY pickup from counters. If counters lack
   onions/dishes, the skill must say wait(1) for teammate supply — never recommend
   pickup_onion when no onion is on counter.
-- Prefer skills grounded in SUCCESS segments (delivery, good coordination) AND critical
-  FAILURE lessons (empty counter, wrong object, pot already cooking).
+- Ground each node in specific segment evidence (reward, failure, stagnation, coordination, relay).
 - Do NOT copy generic soup-cycle lists without scene conditions.
-- node_id: snake_case, prefix with layout short name (e.g. forced_wait_for_counter_supply).
+- When a segment pattern is counter_relay_before_delivery, counter_relay_handoff, or the summary
+  mentions place_obj_on_counter with pickup_onion/pickup_dish before deliver_soup (especially on
+  counter_circuit), you MUST include at least one coordination_skill node describing shared-counter
+  relay: stage with place_obj_on_counter, partner picks up from counter, then pot/delivery — NOT
+  "avoid counter placements" or "without extra counter placements" when evidence shows relay helped.
+- code_hint for relay skills: use place_obj_on_counter together with pickup_onion or pickup_dish
+  (state-conditioned); never start a chain with pickup_dish when the node context is holding_dish.
+- Avoid near-duplicate nodes: different memory_type or clearly different situation/action focus.
+- node_id: snake_case, prefix with layout short name (e.g. cramped_wait_with_dish_while_cooking).
 - context must include layout, agent_pair, team_phase, pot_status, self_status,
   teammate_status, progress_status (use allowed enum values when possible).
-- keywords: 8-16 short tokens for retrieval (layout, agent_pair, phase, failed skills).
+- keywords: 10-18 short tokens for retrieval (layout, agent_pair, phase, memory_type, failed skills).
 - stats: support_count (1), utility (0.0-1.0), confidence (0.0-1.0) — your confidence
   that this skill helps future episodes.
 
@@ -140,6 +161,9 @@ def build_episode_digest_for_llm(
     lines.append(f"pot_status: {list(ALLOWED_POT_STATUS)}")
     lines.append(f"self_status: {list(ALLOWED_SELF_STATUS)}")
     lines.append(f"progress_status: {list(ALLOWED_PROGRESS)}")
+    lines.append("")
+    lines.append("# Allowed memory_type values (required on every node)")
+    lines.append(f"memory_type: {sorted(ALLOWED_MEMORY_TYPES)}")
     return "\n".join(lines)
 
 
@@ -209,7 +233,7 @@ def _call_llm_extract(
                 model=model,
                 messages=messages,
                 temperature=0.2,
-                max_tokens=2048,
+                max_tokens=4096,
             )
             if api_sleep > 0:
                 time.sleep(api_sleep)
@@ -238,7 +262,9 @@ def generate_skill_nodes_with_llm(
     """
     digest = build_episode_digest_for_llm(episode_meta, compact_segments)
     user_prompt = (
-        "Extract 1-3 skill memory nodes from this episode evidence.\n\n"
+        f"Extract {MIN_NODES_PER_EPISODE}-{MAX_NODES_PER_EPISODE} diverse skill memory "
+        f"nodes from this episode evidence. Include multiple memory_type categories when "
+        f"supported by segments (not only scoring_skill).\n\n"
         + digest
     )
     raw_text, messages = _call_llm_extract(
