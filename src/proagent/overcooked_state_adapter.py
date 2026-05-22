@@ -24,6 +24,7 @@ class PotSlotStatus:
     is_cooking: bool = False
     is_ready: bool = False
     is_empty: bool = True
+    cook_steps_remaining: Optional[int] = None
 
 
 @dataclass
@@ -179,6 +180,35 @@ def extract_pot_status(
     return status
 
 
+def _cook_steps_remaining_at_pos(state: Any, pos: Any, mdp: Any = None) -> Optional[int]:
+    """Steps until soup is ready (0 when ready). Matches full ProAgent kitchen_state."""
+    try:
+        if state is None or not hasattr(state, "get_object"):
+            return None
+        obj = state.get_object(pos)
+    except Exception:
+        return None
+    if obj is None:
+        return None
+    name = getattr(obj, "name", None)
+    if name != "soup":
+        return None
+    if hasattr(obj, "cook_time_remaining"):
+        try:
+            return max(0, int(obj.cook_time_remaining))
+        except (TypeError, ValueError):
+            return None
+    st = getattr(obj, "state", None)
+    if st is None or mdp is None or not hasattr(mdp, "soup_cooking_time"):
+        return None
+    try:
+        elapsed = int(st[2])
+        total = int(mdp.soup_cooking_time)
+        return max(0, total - elapsed)
+    except (TypeError, ValueError, IndexError):
+        return None
+
+
 def _infer_partial_onion_count(state: Any, partial_positions: Any) -> int:
     """Try to count onions in a partially full pot from soup state."""
     try:
@@ -246,9 +276,14 @@ def extract_multi_pot_status(
                 )
             )
         elif pos in cooking:
+            steps_left = _cook_steps_remaining_at_pos(state, pos, mdp)
             slots.append(
                 PotSlotStatus(
-                    index=i, num_onions=3, is_cooking=True, is_empty=False
+                    index=i,
+                    num_onions=3,
+                    is_cooking=True,
+                    is_empty=False,
+                    cook_steps_remaining=steps_left,
                 )
             )
         elif pos in partial:

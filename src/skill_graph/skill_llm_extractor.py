@@ -94,9 +94,16 @@ Rules:
   ["wait(1)"] or ["pickup_onion", "put_onion_in_pot"]. Use ONLY these middle-level actions:
   pickup_onion, pickup_dish, put_onion_in_pot, fill_dish_with_soup, deliver_soup,
   place_obj_on_counter, wait (write as wait(1)). Never use "N/A".
-- For forced_coordination layout: Player 0 can ONLY pickup from counters. If counters lack
-  onions/dishes, the skill must say wait(1) for teammate supply — never recommend
-  pickup_onion when no onion is on counter.
+- For forced_coordination layout:
+  * Player 0 can ONLY pickup from shared middle counters (not all X tiles on the map).
+  * If counters lack onions/dishes, skills for P0 must prioritize wait(1) — never
+    pickup_onion when NO onion on counter.
+  * Player 1 supplier loop: pickup_onion -> place_obj_on_counter while pots need onions.
+  * Player 1: when any pot is cooking/ready and counter has NO dish -> pickup_dish from
+    dispenser -> place_obj_on_counter (do not wait).
+  * Player 0: if holding onion but pot is cooking/ready soon -> place_obj_on_counter first,
+    then pickup_dish for fill/deliver.
+  * Never recommend more than two dishes on the shared counter at once.
 - Ground each node in specific segment evidence (reward, failure, stagnation, coordination, relay).
 - Do NOT copy generic soup-cycle lists without scene conditions.
 - When a segment pattern is counter_relay_before_delivery, counter_relay_handoff, or the summary
@@ -299,6 +306,12 @@ def generate_skill_nodes_with_llm(
 
     skill_nodes = validate_and_normalize_nodes(normalized)[:max_nodes]
     fallback_used = None
+    if (episode_meta.get("layout") or "") == "forced_coordination":
+        from skill_graph.fc_skill_seeds import merge_fc_baseline_nodes
+
+        skill_nodes = merge_fc_baseline_nodes(skill_nodes, max_total=max_nodes)
+        if len(skill_nodes) > len(normalized):
+            fallback_used = fallback_used or "fc_baseline_seeds_merged"
     if not skill_nodes:
         rule_candidates = generate_skill_nodes_from_segments(
             episode_meta, compact_segments

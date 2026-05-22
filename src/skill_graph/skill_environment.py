@@ -226,6 +226,41 @@ def match_situational_triggers(
                 ):
                     return node, 0.9, "trigger_wait_for_dish_on_counter"
 
+    if layout == "forced_coordination":
+        agent_idx = context.get("agent_idx")
+        if (
+            agent_idx == 1
+            and self_status == "holding_nothing"
+            and supply.get("no_dish_on_counter")
+            and pot_status in ("cooking", "ready", "cooking_or_full")
+        ):
+            for node in _find_nodes_by_pattern(
+                skill_nodes, "p1_supply_dish", "supply_dish_while"
+            ):
+                return node, 0.93, "trigger_fc_p1_supply_dish"
+        if (
+            agent_idx == 0
+            and self_status == "holding_onion"
+            and pot_status in ("cooking", "ready", "cooking_or_full")
+        ):
+            for node in _find_nodes_by_pattern(
+                skill_nodes, "p0_stage_onion", "stage_onion_before"
+            ):
+                return node, 0.91, "trigger_fc_p0_stage_onion"
+        team_phase = context.get("team_phase")
+        if (
+            agent_idx == 0
+            and self_status == "holding_nothing"
+            and team_phase in ("post_delivery_restart", "delivery_to_next_cycle")
+        ):
+            if supply.get("no_onion_on_counter") and supply.get("no_dish_on_counter"):
+                for node in _find_nodes_by_pattern(
+                    skill_nodes,
+                    "post_delivery_restart",
+                    "wait_for_counter_supply",
+                ):
+                    return node, 0.92, "trigger_fc_p0_post_delivery_wait"
+
     # --- Pot already cooking: do not put more onions ---
     if last_failed == "put_onion_in_pot" and norm_reason in (
         "pot_already_cooking",

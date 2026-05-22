@@ -59,9 +59,14 @@ def _joint(self_held: str = "none", partner_held: str = "none", pot_onions: int 
 
 
 def _multipot(*specs) -> MultiPotStatus:
-    """specs: iterable of (num_onions, cooking, ready)."""
+    """specs: (onions, cooking, ready) or (onions, cooking, ready, cook_steps_remaining)."""
     slots = []
-    for i, (onions, cooking, ready) in enumerate(specs):
+    for i, spec in enumerate(specs):
+        steps = None
+        if len(spec) == 4:
+            onions, cooking, ready, steps = spec
+        else:
+            onions, cooking, ready = spec
         is_empty = onions == 0 and not cooking and not ready
         slots.append(PotSlotStatus(
             index=i,
@@ -69,6 +74,7 @@ def _multipot(*specs) -> MultiPotStatus:
             is_cooking=cooking,
             is_ready=ready,
             is_empty=is_empty,
+            cook_steps_remaining=steps,
         ))
     return MultiPotStatus(
         pots=tuple(slots),
@@ -95,6 +101,20 @@ class TestLiteCorrectAction(unittest.TestCase):
             )
             self.assertEqual(final, MLAction.DELIVER_SOUP, msg=f"proposed={proposed}")
             self.assertEqual(reason, "force_deliver_holding_soup")
+
+    def test_place_on_counter_while_holding_soup_is_hard_illegal(self):
+        joint = _joint(self_held="soup")
+        pots = _multipot((0, False, False))
+        self.assertTrue(
+            lite_is_hard_illegal(
+                MLAction.PLACE_OBJ_ON_COUNTER, joint, pots, "counter_circuit", 1
+            )
+        )
+        final, reason = lite_correct_action(
+            MLAction.PLACE_OBJ_ON_COUNTER, joint, pots, "counter_circuit", 1
+        )
+        self.assertEqual(final, MLAction.DELIVER_SOUP)
+        self.assertEqual(reason, "force_deliver_holding_soup")
 
     # 2. holding dish + ready pot -> fill_dish_with_soup
     def test_holding_dish_ready_pot(self):
@@ -168,7 +188,7 @@ class TestLiteCorrectAction(unittest.TestCase):
     # Regression: GPT loops pickup_onion while pots are cooking; redirect.
     def test_pickup_onion_redirected_when_pot_cooking(self):
         joint = _joint(self_held="none")
-        pots = _multipot((3, True, False))  # 1 pot cooking, no fillable pot
+        pots = _multipot((3, True, False, 18))  # cooking but not soon
         final, reason = lite_correct_action(
             MLAction.PICKUP_ONION, joint, pots, "cramped_room", 0,
         )
@@ -209,6 +229,69 @@ class TestLiteCorrectAction(unittest.TestCase):
         self.assertEqual(final, MLAction.PICKUP_DISH)
         self.assertIsNone(reason)
 
+    def test_counter_circuit_p0_ready_wait_supplies_next_pot(self):
+        joint = _joint(self_held="none")
+        pots = _multipot((3, False, True), (0, False, False))
+        final, reason = lite_correct_action(
+            MLAction.WAIT, joint, pots, "counter_circuit", 0,
+        )
+        self.assertEqual(final, MLAction.PICKUP_ONION)
+        self.assertEqual(reason, "cc_p0_ready_supply_next_pot")
+
+    def test_counter_circuit_p0_ready_no_pickup_dish(self):
+        joint = _joint(self_held="none")
+        pots = _multipot((3, False, True))
+        final, reason = lite_correct_action(
+            MLAction.PICKUP_DISH, joint, pots, "counter_circuit", 0,
+        )
+        self.assertEqual(final, MLAction.PICKUP_ONION)
+        self.assertEqual(reason, "cc_p0_ready_prefetch_onion")
+
+    def test_cc_p1_hold_dish_until_pot_ready(self):
+        joint = _joint(self_held="dish")
+        pots = _multipot((2, True, False))
+        final, reason = lite_correct_action(
+            MLAction.PLACE_OBJ_ON_COUNTER, joint, pots, "counter_circuit", 1,
+        )
+        self.assertEqual(final, MLAction.WAIT)
+        self.assertEqual(reason, "cc_p1_hold_dish_until_ready")
+
+    def test_cc_p1_ready_wait_becomes_pickup_dish(self):
+        joint = _joint(self_held="none")
+        pots = _multipot((3, False, True))
+        final, reason = lite_correct_action(
+            MLAction.WAIT, joint, pots, "counter_circuit", 1,
+        )
+        self.assertEqual(final, MLAction.PICKUP_DISH)
+        self.assertEqual(reason, "cc_p1_ready_force_pickup_dish")
+
+    def test_counter_circuit_ready_pot_pickup_onion_becomes_pickup_dish(self):
+        joint = _joint(self_held="none")
+        pots = _multipot((3, False, True))
+        final, reason = lite_correct_action(
+            MLAction.PICKUP_ONION, joint, pots, "counter_circuit", 1,
+        )
+        self.assertEqual(final, MLAction.PICKUP_DISH)
+        self.assertEqual(reason, "cc_p1_ready_force_pickup_dish")
+
+    def test_cc_p0_holding_onion_ready_with_fillable_pot_puts_onion(self):
+        joint = _joint(self_held="onion")
+        pots = _multipot((3, False, True), (1, False, False))
+        final, reason = lite_correct_action(
+            MLAction.PLACE_OBJ_ON_COUNTER, joint, pots, "counter_circuit", 0,
+        )
+        self.assertEqual(final, MLAction.PUT_ONION_IN_POT)
+        self.assertEqual(reason, "cc_p0_ready_put_onion_next_pot")
+
+    def test_cc_p0_holding_dish_ready_stages_for_p1(self):
+        joint = _joint(self_held="dish")
+        pots = _multipot((3, False, True))
+        final, reason = lite_correct_action(
+            MLAction.FILL_SOUP, joint, pots, "counter_circuit", 0,
+        )
+        self.assertEqual(final, MLAction.PLACE_OBJ_ON_COUNTER)
+        self.assertEqual(reason, "cc_p0_stage_dish_for_p1")
+
     # 7. FC P0 empty + no counter onion -> wait
     def test_fc_p0_empty_no_counter_onion_waits(self):
         joint = _joint(self_held="none", agent_idx=0)
@@ -230,15 +313,161 @@ class TestLiteCorrectAction(unittest.TestCase):
         self.assertEqual(final, MLAction.PICKUP_ONION)
         self.assertIsNone(reason)
 
-    def test_fc_p0_no_counter_dish_keeps_pickup_onion_when_proposed(self):
+    def test_fc_p0_ready_no_counter_dish_waits_not_onion(self):
         joint = _joint(self_held="none", agent_idx=0)
         pots = _multipot((3, False, True), (3, True, False))
         final, reason = lite_correct_action(
             MLAction.PICKUP_ONION, joint, pots, "forced_coordination", 0,
             counter_has_onion=True, counter_has_dish=False,
         )
+        self.assertEqual(final, MLAction.WAIT)
+        self.assertEqual(reason, "fc_p0_ready_wait_for_counter_dish")
+
+    def test_fc_p0_cooking_with_dish_on_counter_does_not_pickup_dish(self):
+        """Pot0 cooking, pot1 empty — P0 should take onion from counter, not loop dish."""
+        joint = _joint(self_held="none", agent_idx=0)
+        pots = _multipot((3, True, False), (0, False, False))
+        final, reason = lite_correct_action(
+            MLAction.PICKUP_DISH, joint, pots, "forced_coordination", 0,
+            counter_has_onion=True, counter_has_dish=True,
+        )
         self.assertEqual(final, MLAction.PICKUP_ONION)
-        self.assertIsNone(reason)
+        self.assertEqual(reason, "fc_p0_supply_fillable_pot_before_dish")
+
+    def test_fc_p0_holding_onion_when_ready_stages_on_counter(self):
+        joint = _joint(self_held="onion", agent_idx=0)
+        pots = _multipot((3, False, True))
+        final, reason = lite_correct_action(
+            MLAction.PUT_ONION_IN_POT,
+            joint,
+            pots,
+            "forced_coordination",
+            0,
+        )
+        self.assertEqual(final, MLAction.PLACE_OBJ_ON_COUNTER)
+        self.assertEqual(reason, "fc_p0_stage_onion_before_dish_chain")
+
+    def test_fc_p0_holding_onion_cooking_soon_stages_on_counter(self):
+        joint = _joint(self_held="onion", agent_idx=0)
+        pots = _multipot((3, True, False, 4))
+        final, reason = lite_correct_action(
+            MLAction.WAIT,
+            joint,
+            pots,
+            "forced_coordination",
+            0,
+        )
+        self.assertEqual(final, MLAction.PLACE_OBJ_ON_COUNTER)
+        self.assertEqual(reason, "fc_p0_stage_onion_before_dish_chain")
+
+    def test_fc_p0_ready_empty_hand_picks_dish_not_onion(self):
+        joint = _joint(self_held="none", agent_idx=0)
+        pots = _multipot((3, False, True))
+        final, reason = lite_correct_action(
+            MLAction.PICKUP_ONION,
+            joint,
+            pots,
+            "forced_coordination",
+            0,
+            counter_has_onion=True,
+            counter_has_dish=True,
+        )
+        self.assertEqual(final, MLAction.PICKUP_DISH)
+        self.assertEqual(reason, "fc_p0_ready_pickup_dish_not_onion")
+
+    def test_fc_p0_prefetch_dish_when_near_ready_on_counter(self):
+        joint = _joint(self_held="none", agent_idx=0)
+        pots = _multipot((3, True, False, 3))
+        final, reason = lite_correct_action(
+            MLAction.WAIT,
+            joint,
+            pots,
+            "forced_coordination",
+            0,
+            counter_has_onion=True,
+            counter_has_dish=True,
+        )
+        self.assertEqual(final, MLAction.PICKUP_DISH)
+        self.assertEqual(reason, "fc_p0_prefetch_dish_near_ready")
+
+    def test_fc_p0_holding_dish_while_cooking_waits_not_restage(self):
+        joint = _joint(self_held="dish", agent_idx=0)
+        pots = _multipot((3, True, False, 18), (0, False, False))
+        final, reason = lite_correct_action(
+            MLAction.PLACE_OBJ_ON_COUNTER, joint, pots, "forced_coordination", 0,
+            counter_has_onion=True, counter_has_dish=True,
+        )
+        self.assertEqual(final, MLAction.WAIT)
+        self.assertEqual(reason, "fc_p0_hold_dish_until_ready")
+
+    def test_fc_p1_counter_dish_cap_blocks_place(self):
+        joint = _joint(self_held="dish", agent_idx=1)
+        pots = _multipot((3, False, True))
+        final, reason = lite_correct_action(
+            MLAction.PLACE_OBJ_ON_COUNTER,
+            joint,
+            pots,
+            "forced_coordination",
+            1,
+            counter_has_dish=True,
+            counter_dish_count=2,
+        )
+        self.assertEqual(final, MLAction.WAIT)
+        self.assertEqual(reason, "fc_p1_counter_dish_cap")
+
+    def test_fc_p1_wait_while_pot_cooking_becomes_pickup_dish(self):
+        """Scene like t=42: pot cooking, counter has onion, no dish — P1 must fetch dish."""
+        joint = _joint(self_held="none", agent_idx=1)
+        pots = _multipot((3, True, False, 6), (1, False, False))
+        final, reason = lite_correct_action(
+            MLAction.WAIT,
+            joint,
+            pots,
+            "forced_coordination",
+            1,
+            counter_has_onion=True,
+            counter_has_dish=False,
+            counter_dish_count=0,
+        )
+        self.assertEqual(final, MLAction.PICKUP_DISH)
+        self.assertEqual(reason, "fc_p1_supply_dish_for_cooking_pot")
+
+    def test_fc_p1_reserve_slot_blocks_extra_dish_pickup(self):
+        joint = _joint(self_held="none", agent_idx=1)
+        pots = _multipot((2, False, False), (0, False, False))
+        final, reason = lite_correct_action(
+            MLAction.PICKUP_DISH,
+            joint,
+            pots,
+            "forced_coordination",
+            1,
+            counter_has_onion=False,
+            counter_has_dish=True,
+            counter_dish_count=1,
+        )
+        self.assertEqual(final, MLAction.PICKUP_ONION)
+        self.assertEqual(reason, "fc_p1_supply_onion_not_dish")
+
+    def test_fc_p1_holding_dish_when_ready_places_on_counter(self):
+        joint = _joint(self_held="dish", agent_idx=1)
+        pots = _multipot((3, False, True))
+        for proposed in (MLAction.FILL_SOUP, MLAction.WAIT, MLAction.PICKUP_DISH):
+            final, reason = lite_correct_action(
+                proposed, joint, pots, "forced_coordination", 1,
+                counter_has_onion=False, counter_has_dish=False,
+            )
+            self.assertEqual(final, MLAction.PLACE_OBJ_ON_COUNTER, msg=f"proposed={proposed}")
+            self.assertEqual(reason, "fc_p1_handoff_dish_when_ready")
+
+    def test_fc_p1_illegal_fill_when_ready_fallbacks_to_place(self):
+        joint = _joint(self_held="dish", agent_idx=1)
+        pots = _multipot((3, False, True))
+        final, reason = lite_correct_action(
+            MLAction.FILL_SOUP, joint, pots, "forced_coordination", 1,
+            counter_has_onion=False, counter_has_dish=False,
+        )
+        self.assertEqual(final, MLAction.PLACE_OBJ_ON_COUNTER)
+        self.assertEqual(reason, "fc_p1_handoff_dish_when_ready")
 
     # 8. FC P1 holding onion -> place_obj_on_counter
     def test_fc_p1_holding_onion_places_on_counter(self):
@@ -251,6 +480,42 @@ class TestLiteCorrectAction(unittest.TestCase):
             )
             self.assertEqual(final, MLAction.PLACE_OBJ_ON_COUNTER, msg=f"proposed={proposed}")
             self.assertEqual(reason, "fc_p1_handoff_onion")
+
+    def test_fc_fast_lane_p1_holding_onion_overrides_wait(self):
+        from proagent.fc_fast_lane import apply_fc_fast_lane
+
+        joint = _joint(self_held="onion", agent_idx=1)
+        pots = _multipot((2, False, False), (2, False, False))
+        final, reason = apply_fc_fast_lane(
+            MLAction.WAIT, joint, pots, 1,
+            counter_has_onion=False, counter_has_dish=True, counter_dish_count=1,
+        )
+        self.assertEqual(final, MLAction.PLACE_OBJ_ON_COUNTER)
+        self.assertEqual(reason, "fc_fast_p1_place_onion")
+
+    def test_fc_fast_lane_p0_bad_pickup_dish_while_onion_needed(self):
+        from proagent.fc_fast_lane import apply_fc_fast_lane
+
+        joint = _joint(self_held="none", agent_idx=0)
+        pots = _multipot((2, False, False), (2, False, False))
+        final, reason = apply_fc_fast_lane(
+            MLAction.PICKUP_DISH, joint, pots, 0,
+            counter_has_onion=True, counter_has_dish=True, counter_dish_count=1,
+        )
+        self.assertEqual(final, MLAction.PICKUP_ONION)
+        self.assertEqual(reason, "fc_fast_p0_take_counter_onion")
+
+    def test_fc_fast_lane_p1_empty_wait_becomes_fetch_onion(self):
+        from proagent.fc_fast_lane import apply_fc_fast_lane
+
+        joint = _joint(self_held="none", agent_idx=1)
+        pots = _multipot((2, False, False), (0, False, False))
+        final, reason = apply_fc_fast_lane(
+            MLAction.WAIT, joint, pots, 1,
+            counter_has_onion=False, counter_has_dish=False,
+        )
+        self.assertEqual(final, MLAction.PICKUP_ONION)
+        self.assertEqual(reason, "fc_fast_p1_fetch_onion")
 
     # 9. validate failure does not call Explainer repeatedly
     @unittest.skipUnless(HAS_OVERCOOKED, "overcooked_ai_py not installed in dev env")
@@ -395,6 +660,28 @@ class TestLiteScoringPrompt(unittest.TestCase):
         self.assertIn("previous choice was illegal", text.lower())
         self.assertIn("pickup_onion", text)
 
+    def test_lite_prompt_shows_cook_steps_remaining(self):
+        joint = _joint(self_held="none", agent_idx=0)
+        pots = _multipot((3, True, False, 4))
+        text = build_lite_scoring_prompt("coordination_ring", 0, joint, pots)
+        self.assertIn("~4 steps until ready", text)
+        self.assertIn("Pot timing", text)
+
+    def test_lite_prompt_fc_shows_dish_count_cap(self):
+        joint = _joint(self_held="onion", agent_idx=1)
+        pots = _multipot((2, False, False), (0, False, False))
+        text = build_lite_scoring_prompt(
+            "forced_coordination",
+            1,
+            joint,
+            pots,
+            counter_has_onion=False,
+            counter_has_dish=True,
+            counter_dish_count=1,
+        )
+        self.assertIn("dish count=1", text)
+        self.assertIn("max 2", text)
+
     def test_lite_prompt_for_fc_p0_includes_counter_rule(self):
         joint = _joint(self_held="none", agent_idx=0)
         pots = _multipot((1, False, False))
@@ -442,6 +729,19 @@ class TestLiteScoringPrompt(unittest.TestCase):
         self.assertIn("FILL POTS", text)
         self.assertIn("any pot still needs onions", text.lower())
 
+    def test_lite_correct_hold_dish_near_ready_waits_not_place(self):
+        joint = _joint(self_held="dish", agent_idx=0)
+        pots = _multipot((3, True, False, 4))
+        final, reason = lite_correct_action(
+            MLAction.PLACE_OBJ_ON_COUNTER,
+            joint,
+            pots,
+            "coordination_ring",
+            0,
+        )
+        self.assertEqual(final, MLAction.WAIT)
+        self.assertEqual(reason, "lite_hold_dish_near_ready_pot")
+
     def test_lite_correct_cr_onion_buffer_both_cooking(self):
         joint = _joint(self_held="onion", agent_idx=0)
         pots = _multipot((3, True, False), (3, True, False))
@@ -479,7 +779,7 @@ class TestLiteScoringPrompt(unittest.TestCase):
             1,
         )
         self.assertEqual(final, MLAction.PICKUP_DISH)
-        self.assertEqual(reason, "cr_ready_pickup_onion_to_dish")
+        self.assertEqual(reason, "coordination_ring_ready_force_pickup_dish")
 
     def test_lite_prompt_for_normal_layout_uses_generic_rules(self):
         joint = _joint(self_held="onion", agent_idx=0)

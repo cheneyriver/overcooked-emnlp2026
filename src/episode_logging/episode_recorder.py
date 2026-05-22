@@ -6,6 +6,9 @@ Writes per-episode (see episode_logging/manifest.py):
   - episode_{id:03d}_llm_io.jsonl           — every Planner/Explainer call (full messages I/O)
   - episode_{id:03d}_component_trace.jsonl  — per-timestep Controller trace per ProAgent
   - episode_{id:03d}_belief_trace.jsonl     — belief events, only when belief actually runs
+  - episode_{id:03d}_entropy_comm_trace.jsonl — entropy + comm mode per lite planner call
+  - episode_{id:03d}_skill_injected_planner.jsonl — subset where skill was injected
+  - episode_{id:03d}_entropy_comm_summary.json — mode counts and transitions
   - episode_{id:03d}_skill_extraction.json  — Skill Graph extraction input/output (if run)
   - skill_nodes_episode_{id:03d}.json       — extracted case-based skill nodes
 """
@@ -120,6 +123,7 @@ def serialize_agent_log(agent, player_id):
         "episode_decision_log": [],
         "episode_controller_log": [],
         "episode_belief_log": [],
+        "episode_entropy_comm_trace": [],
         "current_ml_action": None,
     }
     if agent is None or not base["is_proagent"]:
@@ -179,6 +183,13 @@ def serialize_agent_log(agent, player_id):
     try:
         base["episode_belief_log"] = safe_jsonable(
             getattr(agent, "episode_belief_log", None) or []
+        )
+    except Exception:
+        pass
+
+    try:
+        base["episode_entropy_comm_trace"] = safe_jsonable(
+            getattr(agent, "episode_entropy_comm_trace", None) or []
         )
     except Exception:
         pass
@@ -461,6 +472,69 @@ class EpisodeRecorder:
         rows.sort(key=lambda r: (r.get("timestep") or 0, r.get("player_id") or 0))
         return rows
 
+    def _save_entropy_comm_artifacts(
+        self, names: Dict[str, str], llm_rows: List[Dict[str, Any]]
+    ) -> Dict[str, Any]:
+        """Write entropy / skill-injected planner sidecars from llm_io rows."""
+        result: Dict[str, Any] = {}
+        try:
+            from .entropy_comm_export import (
+                filter_skill_injected_rows,
+                row_from_llm_io_entry,
+                summarize_entropy_trace,
+                write_jsonl,
+            )
+        except Exception as exc:
+            print(f"[EpisodeRecorder] entropy export skipped: {exc}")
+            return result
+
+        entropy_rows = []
+        for row in llm_rows:
+            if (row.get("module") or "") != "planner":
+                continue
+            normalized = row_from_llm_io_entry(row)
+            if normalized:
+                entropy_rows.append(normalized)
+
+        if not entropy_rows:
+            for player_key, log in (self.summary.get("proagent_logs") or {}).items():
+                if not log.get("is_proagent"):
+                    continue
+                for entry in log.get("episode_entropy_comm_trace") or []:
+                    if isinstance(entry, dict):
+                        entropy_rows.append(
+                            safe_jsonable(
+                                {
+                                    "episode_id": self._episode_id,
+                                    "player_key": player_key,
+                                    **entry,
+                                }
+                            )
+                        )
+
+        if not entropy_rows:
+            return result
+
+        skill_rows = filter_skill_injected_rows(entropy_rows)
+        summary = summarize_entropy_trace(entropy_rows)
+        summary["episode_id"] = self._episode_id
+
+        ent_path = os.path.join(self.log_dir, names["entropy_comm_trace"])
+        skill_path = os.path.join(self.log_dir, names["skill_injected_planner"])
+        sum_path = os.path.join(self.log_dir, names["entropy_comm_summary"])
+
+        write_jsonl(ent_path, entropy_rows)
+        write_jsonl(skill_path, skill_rows)
+        with open(sum_path, "w", encoding="utf-8") as f:
+            json.dump(safe_jsonable(summary), f, indent=2, ensure_ascii=False)
+
+        result["entropy_comm_trace"] = ent_path
+        result["skill_injected_planner"] = skill_path
+        result["entropy_comm_summary"] = sum_path
+        result["entropy_row_count"] = len(entropy_rows)
+        result["skill_injected_count"] = len(skill_rows)
+        return result
+
     def _build_belief_trace_rows(self) -> List[Dict[str, Any]]:
         rows = []
         for player_key, log in (self.summary.get("proagent_logs") or {}).items():
@@ -519,6 +593,7 @@ class EpisodeRecorder:
         self._remove_file_if_exists(raw_trace_path)
         llm_rows = self._build_llm_io_rows()
         self._write_jsonl(llm_io_path, llm_rows)
+        entropy_paths = self._save_entropy_comm_artifacts(names, llm_rows)
         component_rows = self._build_component_trace_rows()
         self._write_jsonl(component_trace_path, component_rows)
         belief_rows = self._build_belief_trace_rows()
@@ -533,6 +608,9 @@ class EpisodeRecorder:
             "llm_io": bool(llm_rows),
             "component_trace": bool(component_rows),
             "belief_trace": bool(belief_rows),
+            "entropy_comm_trace": bool(entropy_paths.get("entropy_comm_trace")),
+            "skill_injected_planner": bool(entropy_paths.get("skill_injected_planner")),
+            "entropy_comm_summary": bool(entropy_paths.get("entropy_comm_summary")),
             "skill_nodes": False,
             "skill_extraction": bool(self.summary.get("skill_graph_extraction")),
         }
@@ -552,6 +630,12 @@ class EpisodeRecorder:
             json.dump(safe_jsonable(self.summary), f, indent=2, ensure_ascii=False)
 
         print(f"[EpisodeRecorder] saved {summary_path}")
+        if entropy_paths.get("entropy_comm_trace"):
+            print(
+                f"[EpisodeRecorder] saved {entropy_paths['entropy_comm_trace']} "
+                f"({entropy_paths.get('entropy_row_count', 0)} rows, "
+                f"skill_injected={entropy_paths.get('skill_injected_count', 0)})"
+            )
         if llm_rows:
             print(f"[EpisodeRecorder] saved {llm_io_path} ({len(llm_rows)} LLM calls)")
             horizon = (self.summary.get("config") or {}).get("horizon") or 0

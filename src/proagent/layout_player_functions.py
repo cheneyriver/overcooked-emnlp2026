@@ -78,16 +78,20 @@ LAYOUT_PLAYER_FUNCTIONS: Dict[str, Dict[int, str]] = {
     },
     "counter_circuit": {
         0: (
-            "Large kitchen with two pots and many counters. "
-            "Supply onions to pots and use counters to relay items when paths are long. "
-            "When a pot is not full and not cooking, prefer put_onion_in_pot over idle wait. "
-            "When both pots cook, keep the second pot cycle going instead of standing still."
+            "**Player 0 — supplier / counter relay (lower side, nearer onion dispensers).**\n"
+            "Your job: keep pots supplied and pass items through the **middle shared counters**.\n"
+            "Default loop: pickup_onion -> put_onion_in_pot when you can reach a fillable pot; "
+            "otherwise place_obj_on_counter on the middle counter for Player 1.\n"
+            "When a pot is READY: do **NOT** pickup_dish or run fill/deliver — Player 1 owns scoring. "
+            "If you already hold a dish, place_obj_on_counter for P1 to pick up.\n"
+            "While P1 delivers, advance the **next** pot (pickup_onion / put_onion_in_pot / counter relay)."
         ),
         1: (
-            "Large kitchen with two pots and many counters. "
-            "Own the serving loop when soup is ready: pickup_dish, fill_dish_with_soup, deliver_soup. "
-            "Do NOT pickup_dish at game start while pots are empty — help supply onions first. "
-            "If you hold a dish and soup is ready, fill then deliver; do not pickup_dish while hands are full."
+            "**Player 1 — cook & deliver (upper side, nearer pots and serving).**\n"
+            "Your job: when any pot is READY, run pickup_dish -> fill_dish_with_soup -> deliver_soup.\n"
+            "Pick up onions/dishes from the **middle counter** when state says HAS onion/dish (relay from P0).\n"
+            "Do NOT pickup_dish at game start while every pot is empty — only after pots are cooking or ready.\n"
+            "When no pot is ready, help put_onion_in_pot or wait — do not duplicate P0's counter staging."
         ),
     },
 }

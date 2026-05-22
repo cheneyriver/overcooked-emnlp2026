@@ -140,7 +140,16 @@ dmypy.json
 
 # /src/overcooked_ai/overcooked_ai_py/data/planners/*.pkl
 output.txt
+
+# API credentials (never commit; use *.example templates)
 src/openai_key.txt
+src/openai_api_base.txt
+
+# Local experiment logs / skill-graph run artifacts
+src/test_entropy/
+src/Test_entropy_1/
+src/experiments/
+src/experiment_with_skill_graph/
 
 src/GARBAGE
 backups/

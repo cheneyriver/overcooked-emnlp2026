@@ -30,6 +30,8 @@ class LiteCoordinationBoard:
 
     def __init__(self) -> None:
         self._plans: Dict[Tuple[int, int], Dict[str, Any]] = {}
+        self.latest_entropy: Dict[int, Dict[str, Any]] = {}
+        self.latest_comm: Dict[int, Dict[str, Any]] = {}
 
     def publish(
         self,
@@ -54,6 +56,22 @@ class LiteCoordinationBoard:
         self, timestep: int, agent_idx: int
     ) -> Optional[Dict[str, Any]]:
         return self._plans.get((timestep, 1 - agent_idx))
+
+    def update_entropy_comm(
+        self,
+        player_id: int,
+        entropy_info: dict,
+        comm_message: dict,
+    ) -> None:
+        self.latest_entropy[player_id] = entropy_info
+        self.latest_comm[player_id] = comm_message
+
+    def get_partner_entropy_comm(self, player_id: int) -> Dict[str, Any]:
+        partner_id = 1 - player_id
+        return {
+            "entropy": self.latest_entropy.get(partner_id),
+            "comm": self.latest_comm.get(partner_id),
+        }
 
 
 def format_partner_plan_block(

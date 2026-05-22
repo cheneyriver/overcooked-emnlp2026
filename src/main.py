@@ -200,6 +200,41 @@ def main(variant):
                         variant.get("lite_scoring", False)
                         and variant.get("lite_planner_io", True)
                     ),
+                    use_entropy_comm=bool(variant.get("use_entropy_comm", False)),
+                    entropy_comm_low_threshold=variant.get(
+                        "entropy_comm_low_threshold", 0.35
+                    ),
+                    entropy_comm_high_threshold=variant.get(
+                        "entropy_comm_high_threshold", 0.65
+                    ),
+                    entropy_comm_ws=variant.get("entropy_comm_ws", 0.45),
+                    entropy_comm_wg=variant.get("entropy_comm_wg", 0.25),
+                    entropy_comm_wc=variant.get("entropy_comm_wc", 0.30),
+                    entropy_comm_log_debug=bool(
+                        variant.get("entropy_comm_log_debug", True)
+                    ),
+                    entropy_comm_cold_start_intent=bool(
+                        variant.get("entropy_comm_cold_start_intent", True)
+                    ),
+                    entropy_comm_high_mode_requires_coop=bool(
+                        variant.get("entropy_comm_high_mode_requires_coop", True)
+                    ),
+                    entropy_comm_coop_gate=variant.get("entropy_comm_coop_gate", 0.45),
+                    entropy_comm_cold_start_coop_gate=variant.get(
+                        "entropy_comm_cold_start_coop_gate", 0.65
+                    ),
+                    entropy_comm_use_layout_templates=bool(
+                        variant.get("entropy_comm_use_layout_templates", True)
+                    ),
+                    entropy_comm_use_delta_reception=bool(
+                        variant.get("entropy_comm_use_delta_reception", True)
+                    ),
+                    entropy_comm_reception_delta_threshold=variant.get(
+                        "entropy_comm_reception_delta_threshold", 0.05
+                    ),
+                    entropy_comm_contract_ttl_steps=int(
+                        variant.get("entropy_comm_contract_ttl_steps", 8)
+                    ),
                 )
                 if use_layout_functions:
                     print(f"[LayoutFunction] P{player_idx} map={layout}")
@@ -220,6 +255,12 @@ def main(variant):
                 "[LiteScoring] Shared planner coordination board attached (P0 plans first). "
                 "auto_unstuck=True for both agents."
             )
+            if variant.get("use_entropy_comm"):
+                print(
+                    "[EntropyComm] enabled for lite dual-ProAgent "
+                    f"(thresholds={variant.get('entropy_comm_low_threshold')}/"
+                    f"{variant.get('entropy_comm_high_threshold')})."
+                )
 
         team = AgentGroup(*agents_list)
         team.reset()
@@ -593,6 +634,99 @@ if __name__ == '__main__':
             'With --lite_scoring: print each P0/P1 lite Planner call to terminal '
             '(prompt, teammate plan from board, GPT raw, final MLA). Default: on.'
         ),
+    )
+    parser.add_argument(
+        '--use_entropy_comm',
+        type=boolean_argument,
+        default=False,
+        help=(
+            'Lite dual-ProAgent only: entropy-driven adaptive communication via '
+            'LiteCoordinationBoard (default: off).'
+        ),
+    )
+    parser.add_argument(
+        '--entropy_comm_low_threshold',
+        type=float,
+        default=0.35,
+        help='H_comm below this -> minimal communication mode (default: 0.35)',
+    )
+    parser.add_argument(
+        '--entropy_comm_high_threshold',
+        type=float,
+        default=0.65,
+        help='H_comm below this -> intent_broadcast; else coordination_request (default: 0.65)',
+    )
+    parser.add_argument(
+        '--entropy_comm_ws',
+        type=float,
+        default=0.45,
+        help='Weight for H_skill in H_comm (default: 0.45)',
+    )
+    parser.add_argument(
+        '--entropy_comm_wg',
+        type=float,
+        default=0.25,
+        help='Weight for H_graph in H_comm (default: 0.25)',
+    )
+    parser.add_argument(
+        '--entropy_comm_wc',
+        type=float,
+        default=0.30,
+        help='Weight for H_coop in H_comm (default: 0.30)',
+    )
+    parser.add_argument(
+        '--entropy_comm_log_debug',
+        type=boolean_argument,
+        default=True,
+        help='Write experiments/<log_dir>/entropy_comm_debug.jsonl (default: on)',
+    )
+    parser.add_argument(
+        '--entropy_comm_cold_start_intent',
+        type=boolean_argument,
+        default=True,
+        help='Cold start (no skill graph yet): default intent_broadcast unless critical coop conflict (default: on)',
+    )
+    parser.add_argument(
+        '--entropy_comm_high_mode_requires_coop',
+        type=boolean_argument,
+        default=True,
+        help='High H_comm only becomes coordination_request when H_coop or critical conflict (default: on)',
+    )
+    parser.add_argument(
+        '--entropy_comm_coop_gate',
+        type=float,
+        default=0.45,
+        help='Min H_coop to allow coordination_request when H_comm is high (default: 0.45)',
+    )
+    parser.add_argument(
+        '--entropy_comm_cold_start_coop_gate',
+        type=float,
+        default=0.65,
+        help='Min H_coop for coordination_request during skill_graph_not_found_yet (default: 0.65)',
+    )
+    parser.add_argument(
+        '--entropy_comm_use_layout_templates',
+        type=boolean_argument,
+        default=True,
+        help='Use layout-specific cooperation message templates (default: on)',
+    )
+    parser.add_argument(
+        '--entropy_comm_use_delta_reception',
+        type=boolean_argument,
+        default=True,
+        help='Adopt partner messages only when estimated ΔH_comm is negative (default: on)',
+    )
+    parser.add_argument(
+        '--entropy_comm_reception_delta_threshold',
+        type=float,
+        default=0.05,
+        help='Min |ΔH_comm| drop required to adopt partner message (default: 0.05)',
+    )
+    parser.add_argument(
+        '--entropy_comm_contract_ttl_steps',
+        type=int,
+        default=8,
+        help='Max age (timesteps) of partner comm for coordination contract (default: 8)',
     )
 
 

@@ -121,6 +121,21 @@ class ProMediumLevelAgent(ProAgent):
 			planner_io_print=True,
 			lite_scoring=False,
 			lite_planner_io_print=False,
+			use_entropy_comm=False,
+			entropy_comm_low_threshold=0.35,
+			entropy_comm_high_threshold=0.65,
+			entropy_comm_ws=0.45,
+			entropy_comm_wg=0.25,
+			entropy_comm_wc=0.30,
+			entropy_comm_log_debug=True,
+			entropy_comm_cold_start_intent=True,
+			entropy_comm_high_mode_requires_coop=True,
+			entropy_comm_coop_gate=0.45,
+			entropy_comm_cold_start_coop_gate=0.65,
+			entropy_comm_use_layout_templates=True,
+			entropy_comm_use_delta_reception=True,
+			entropy_comm_reception_delta_threshold=0.05,
+			entropy_comm_contract_ttl_steps=8,
 		):
 		super().__init__(model=model)
 
@@ -142,6 +157,7 @@ class ProMediumLevelAgent(ProAgent):
 		self.lite_planner_io_print = bool(lite_planner_io_print) and self.lite_scoring
 		self._counter_has_onion = None
 		self._counter_has_dish = None
+		self._counter_dish_count = None
 		self._lite_coord_board = None
 		self._lite_fc_help_attempts = 0
 		self._lite_fc_help_sent = False
@@ -190,12 +206,34 @@ class ProMediumLevelAgent(ProAgent):
 		self.possible_motion_goals = None
 		self.pot_id_to_pos = []
 		self._last_skill_retrieval = {}
+		self._last_skill_retrieval_log = None
+		self._last_skill_current_context = None
+
+		self.use_entropy_comm = bool(use_entropy_comm)
+		self.entropy_comm_low_threshold = float(entropy_comm_low_threshold)
+		self.entropy_comm_high_threshold = float(entropy_comm_high_threshold)
+		self.entropy_comm_ws = float(entropy_comm_ws)
+		self.entropy_comm_wg = float(entropy_comm_wg)
+		self.entropy_comm_wc = float(entropy_comm_wc)
+		self.entropy_comm_log_debug = bool(entropy_comm_log_debug)
+		self.entropy_comm_cold_start_intent = bool(entropy_comm_cold_start_intent)
+		self.entropy_comm_high_mode_requires_coop = bool(entropy_comm_high_mode_requires_coop)
+		self.entropy_comm_coop_gate = float(entropy_comm_coop_gate)
+		self.entropy_comm_cold_start_coop_gate = float(entropy_comm_cold_start_coop_gate)
+		self.entropy_comm_use_layout_templates = bool(entropy_comm_use_layout_templates)
+		self.entropy_comm_use_delta_reception = bool(entropy_comm_use_delta_reception)
+		self.entropy_comm_reception_delta_threshold = float(
+			entropy_comm_reception_delta_threshold
+		)
+		self.entropy_comm_contract_ttl_steps = int(entropy_comm_contract_ttl_steps)
+		self._entropy_comm_debug_path = None
 
 		# Per-episode logs for Skill Graph evidence export (see episode_logging/episode_recorder.py)
 		self.episode_llm_log = []
 		self.episode_decision_log = []
 		self.episode_controller_log = []
 		self.episode_belief_log = []
+		self.episode_entropy_comm_trace = []
 
 		self.layout_prompt = self.generate_layout_prompt()
 
@@ -325,9 +363,12 @@ class ProMediumLevelAgent(ProAgent):
 		self.episode_decision_log = []
 		self.episode_controller_log = []
 		self.episode_belief_log = []
+		self.episode_entropy_comm_trace = []
 		self._skill_last_delivery_timestep = None
 		self._skill_last_failure_reason = None
 		self._last_skill_retrieval = {}
+		self._last_skill_retrieval_log = None
+		self._last_skill_current_context = None
 
 	def belief_revision_active(self):
 		return self.prompt_level == "l3-aip" and bool(self.belief_revision)
@@ -768,8 +809,21 @@ class ProMediumLevelAgent(ProAgent):
 				self._sync_wait_timer(self.current_ml_action)
 			self.current_ml_action_steps += 1
 			self.time_to_wait -= 1
-			lis_actions = self.mdp.get_valid_actions(state.players[self.agent_index])
-			chosen_action =lis_actions[np.random.randint(0,len(lis_actions))]
+			current_motion_goal = None
+			if self._lite_wait_should_approach_cooking_pot(state):
+				possible_motion_goals = self._lite_motion_goals_wait_near_pot(state)
+			else:
+				possible_motion_goals = self.find_motion_goals(state)
+			if possible_motion_goals:
+				current_motion_goal, chosen_action = self.choose_motion_goal(
+					start_pos_and_or,
+					possible_motion_goals,
+					state,
+				)
+			else:
+				chosen_action = Action.STAY
+			if chosen_action is None:
+				chosen_action = Action.STAY
 			if pkg_resources.get_distribution("overcooked_ai").version == '1.1.0':
 				self.prev_state = state
 				return chosen_action, {}
@@ -1064,6 +1118,199 @@ class ProMediumLevelAgent(ProAgent):
 		"""Attach shared lite planner board (dual ProAgent, set from main.py)."""
 		self._lite_coord_board = board
 
+	def _entropy_comm_active(self) -> bool:
+		return bool(
+			self.lite_scoring
+			and self.use_entropy_comm
+			and self._lite_coord_board is not None
+		)
+
+	def _entropy_comm_debug_path(self):
+		log_root = self.skill_log_dir or self.out_dir
+		if not log_root or not self.entropy_comm_log_debug:
+			return None
+		return os.path.join(log_root, "entropy_comm_debug.jsonl")
+
+	def _append_entropy_comm_debug(self, record: dict) -> None:
+		self.episode_entropy_comm_trace.append(dict(record))
+		path = self._entropy_comm_debug_path()
+		if not path:
+			return
+		try:
+			parent = os.path.dirname(path)
+			if parent:
+				os.makedirs(parent, exist_ok=True)
+			with open(path, "a", encoding="utf-8") as f:
+				f.write(json.dumps(record, ensure_ascii=False) + "\n")
+				f.flush()
+		except Exception:
+			pass
+
+	def _record_entropy_comm_planner_step(
+		self,
+		*,
+		timestep: int,
+		skill_retrieval_log: dict,
+		entropy_comm_log: dict,
+		entropy_info,
+		outgoing_comm_pre: dict,
+		outgoing_comm_post: dict,
+		adoption: dict,
+		partner_entropy_comm: dict,
+		final_ml_action: str,
+	) -> None:
+		"""Structured per-planner snapshot for episode_entropy_comm_trace export."""
+		if not self._entropy_comm_active():
+			return
+		try:
+			from proagent.lite_entropy_comm import entropy_info_to_dict
+
+			info_dict = (
+				entropy_info_to_dict(entropy_info)
+				if entropy_info is not None
+				else None
+			)
+			self._append_entropy_comm_debug(
+				{
+					"episode_id": self._skill_episode_id,
+					"timestep": timestep,
+					"player_id": self.agent_index,
+					"skill_injected": bool((skill_retrieval_log or {}).get("injected")),
+					"skill_reason": (skill_retrieval_log or {}).get("reason"),
+					"entropy": info_dict,
+					"entropy_comm_log": entropy_comm_log,
+					"outgoing_pre": outgoing_comm_pre,
+					"outgoing_post": outgoing_comm_post,
+					"partner_comm": (partner_entropy_comm or {}).get("comm"),
+					"partner_entropy": (partner_entropy_comm or {}).get("entropy"),
+					"adoption": adoption,
+					"final_ml_action": final_ml_action,
+				}
+			)
+		except Exception:
+			pass
+
+	def _lite_entropy_comm_pre_planner(
+		self,
+		state,
+		*,
+		partner_plan,
+		partner_entropy_comm: dict,
+		skill_retrieval_log,
+	) -> tuple:
+		"""Returns (prompt_suffix, entropy_info, outgoing_pre, adoption, log_payload)."""
+		from proagent.lite_entropy_comm import (
+			build_coordination_contract_guidance,
+			build_entropy_comm_log_payload,
+			build_outgoing_message,
+			compute_entropy_info,
+			decide_partner_message_adoption,
+			enrich_context_with_counter_supply,
+			enrich_context_with_pot_counts,
+			entropy_info_to_dict,
+			extract_top_skill,
+			format_entropy_comm_prompt_block,
+		)
+		from skill_graph.skill_retriever import (
+			build_current_skill_context,
+			build_recent_info_from_agent,
+		)
+
+		current_context = self._last_skill_current_context
+		if not current_context:
+			recent_info = build_recent_info_from_agent(self, state)
+			current_context = build_current_skill_context(
+				state,
+				self.agent_index,
+				self.layout,
+				self.skill_agent_pair,
+				mdp=self.mdp,
+				recent_info=recent_info,
+			)
+		current_context = enrich_context_with_counter_supply(
+			current_context,
+			counter_has_onion=self._counter_has_onion,
+			counter_has_dish=self._counter_has_dish,
+		)
+		from proagent.overcooked_state_adapter import extract_multi_pot_status
+
+		multi_pot = extract_multi_pot_status(state, mdp=self.mdp)
+		current_context = enrich_context_with_pot_counts(
+			current_context,
+			num_ready=multi_pot.num_ready,
+			num_cooking=multi_pot.num_cooking,
+			num_partial=multi_pot.num_partial,
+			num_empty=multi_pot.num_empty,
+			num_pots=multi_pot.num_pots,
+		)
+
+		partner_comm = (partner_entropy_comm or {}).get("comm")
+		entropy_info = compute_entropy_info(
+			current_context,
+			skill_retrieval_log,
+			partner_plan,
+			partner_comm,
+			ws=self.entropy_comm_ws,
+			wg=self.entropy_comm_wg,
+			wc=self.entropy_comm_wc,
+			low_threshold=self.entropy_comm_low_threshold,
+			high_threshold=self.entropy_comm_high_threshold,
+			coop_gate=self.entropy_comm_coop_gate,
+			cold_start_coop_gate=self.entropy_comm_cold_start_coop_gate,
+			cold_start_intent=self.entropy_comm_cold_start_intent,
+			high_mode_requires_coop=self.entropy_comm_high_mode_requires_coop,
+		)
+		top_skill = extract_top_skill(skill_retrieval_log)
+		outgoing_pre = build_outgoing_message(
+			entropy_info.mode,
+			current_context,
+			top_skill=top_skill,
+			selected_mla=None,
+			skill_retrieval_log=skill_retrieval_log,
+			use_layout_templates=self.entropy_comm_use_layout_templates,
+		)
+		adoption = decide_partner_message_adoption(
+			partner_comm,
+			current_context,
+			entropy_info=entropy_info,
+			skill_retrieval_log=skill_retrieval_log,
+			use_delta_reception=self.entropy_comm_use_delta_reception,
+			delta_threshold=self.entropy_comm_reception_delta_threshold,
+			ws=self.entropy_comm_ws,
+			wg=self.entropy_comm_wg,
+			wc=self.entropy_comm_wc,
+		)
+		ts = getattr(state, "timestep", self.current_timestep)
+		contract_guidance = build_coordination_contract_guidance(
+			partner_comm=partner_comm,
+			partner_adoption=adoption,
+			current_context=current_context,
+			mode=entropy_info.mode,
+			current_timestep=ts,
+			contract_ttl_steps=self.entropy_comm_contract_ttl_steps,
+		)
+		adoption["coordination_contract"] = contract_guidance
+		comm_block = format_entropy_comm_prompt_block(
+			entropy_info_to_dict(entropy_info),
+			outgoing_pre,
+			partner_comm,
+			adoption,
+			layout=self.layout or "",
+			contract_guidance=contract_guidance,
+			current_context=current_context,
+			current_timestep=ts,
+			contract_ttl_steps=self.entropy_comm_contract_ttl_steps,
+		)
+		log_payload = build_entropy_comm_log_payload(
+			enabled=True,
+			entropy_info=entropy_info,
+			outgoing_comm=outgoing_pre,
+			partner_comm=partner_comm,
+			adoption=adoption,
+			coordination_contract=contract_guidance,
+		)
+		return comm_block, entropy_info, outgoing_pre, adoption, log_payload
+
 	def _update_counter_supply(self, state) -> None:
 		"""Refresh self._counter_has_onion / _counter_has_dish each scene (lite mode FC rule)."""
 		try:
@@ -1073,6 +1320,7 @@ class ProMediumLevelAgent(ProAgent):
 			info = {"counter_has_onion": None, "counter_has_dish": None}
 		self._counter_has_onion = info.get("counter_has_onion")
 		self._counter_has_dish = info.get("counter_has_dish")
+		self._counter_dish_count = info.get("counter_dish_count")
 
 	_LITE_STUCK_HINT_DEFAULT = (
 		"Previous MLA got stuck for too long. "
@@ -1150,6 +1398,9 @@ class ProMediumLevelAgent(ProAgent):
 		"""Append B4 skill-graph block to a lite scoring user prompt."""
 		skill_suffix, skill_log = self._build_skill_memory_injection(state)
 		self._last_skill_retrieval = skill_log or {}
+		self._last_skill_retrieval_log = skill_log
+		if skill_log and skill_log.get("current_context"):
+			self._last_skill_current_context = dict(skill_log["current_context"])
 		if skill_suffix:
 			return base_prompt.rstrip() + skill_suffix, skill_log
 		return base_prompt, skill_log
@@ -1186,6 +1437,7 @@ class ProMediumLevelAgent(ProAgent):
 		partner_plan = None
 		partner_block = ""
 		partner_message_block = ""
+		partner_entropy_comm = {}
 		if self._lite_coord_board is not None:
 			partner_plan = self._lite_coord_board.get_partner_plan(
 				ts, self.agent_index
@@ -1196,6 +1448,13 @@ class ProMediumLevelAgent(ProAgent):
 			partner_message_block = format_partner_message_block(
 				partner_plan, 1 - self.agent_index
 			)
+			if self._entropy_comm_active():
+				partner_entropy_comm = (
+					self._lite_coord_board.get_partner_entropy_comm(
+						self.agent_index
+					)
+					or {}
+				)
 		stuck_hint = self._lite_stuck_hint
 		base_prompt = build_lite_scoring_prompt(
 			self.layout,
@@ -1204,12 +1463,37 @@ class ProMediumLevelAgent(ProAgent):
 			multi_pot,
 			counter_has_onion=self._counter_has_onion,
 			counter_has_dish=self._counter_has_dish,
+			counter_dish_count=self._counter_dish_count,
 			timestep=ts,
 			partner_plan_block=partner_block,
 			partner_message_block=partner_message_block,
 			stuck_hint=stuck_hint,
 		)
 		prompt, skill_retrieval_log = self._lite_prompt_with_skill(state, base_prompt)
+		entropy_comm_log = {"enabled": False}
+		entropy_info = None
+		outgoing_comm_pre = None
+		adoption = None
+		if self._entropy_comm_active():
+			try:
+				comm_block, entropy_info, outgoing_comm_pre, adoption, entropy_comm_log = (
+					self._lite_entropy_comm_pre_planner(
+						state,
+						partner_plan=partner_plan,
+						partner_entropy_comm=partner_entropy_comm,
+						skill_retrieval_log=skill_retrieval_log,
+					)
+				)
+				if comm_block:
+					prompt = prompt.rstrip() + "\n\n" + comm_block
+			except Exception as exc:
+				from proagent.lite_entropy_comm import build_entropy_comm_log_payload
+
+				entropy_comm_log = build_entropy_comm_log_payload(
+					enabled=True, error=str(exc)
+				)
+		elif self.use_entropy_comm:
+			entropy_comm_log = {"enabled": False, "reason": "inactive_context"}
 		if stuck_hint:
 			self._lite_stuck_hint = None
 		# Keep planner stateless: no dialog cache pollution in lite mode.
@@ -1226,8 +1510,8 @@ class ProMediumLevelAgent(ProAgent):
 		parsed_raw = self.parse_ml_action(response, self.agent_index)
 		first_proposed = canonicalize_ml_action(parsed_raw)
 		proposed = first_proposed
-		# coordination_ring only: minimal scoring-chain corrector (other layouts stay pure-LLM)
-		skip_lite_correct = (self.layout or "") != "coordination_ring"
+		# Lite scoring: apply layout-aware corrector on all maps (stable delivery chain).
+		skip_lite_correct = False
 		legal_retry_prompt = None
 		legal_retry_response = None
 		legal_retry_proposed = None
@@ -1239,6 +1523,7 @@ class ProMediumLevelAgent(ProAgent):
 			self.agent_index,
 			counter_has_onion=self._counter_has_onion,
 			counter_has_dish=self._counter_has_dish,
+			counter_dish_count=self._counter_dish_count,
 		):
 			legal_retry_prompt = build_lite_planner_legal_retry(
 				prompt,
@@ -1276,6 +1561,7 @@ class ProMediumLevelAgent(ProAgent):
 				self.agent_index,
 				counter_has_onion=self._counter_has_onion,
 				counter_has_dish=self._counter_has_dish,
+				counter_dish_count=self._counter_dish_count,
 			)
 		retry_prompt = None
 		retry_response = None
@@ -1311,9 +1597,24 @@ class ProMediumLevelAgent(ProAgent):
 				self.agent_index,
 				counter_has_onion=self._counter_has_onion,
 				counter_has_dish=self._counter_has_dish,
+				counter_dish_count=self._counter_dish_count,
 			)
 			final = retry_final
 			reason = retry_reason or "lite_retry_accepted"
+		if (self.layout or "") == "forced_coordination" and not skip_lite_correct:
+			from proagent.fc_fast_lane import apply_fc_fast_lane
+
+			final, fast_reason = apply_fc_fast_lane(
+				final,
+				joint,
+				multi_pot,
+				self.agent_index,
+				counter_has_onion=self._counter_has_onion,
+				counter_has_dish=self._counter_has_dish,
+				counter_dish_count=self._counter_dish_count,
+			)
+			if fast_reason:
+				reason = fast_reason
 		coord_reason = None
 		if self._lite_coord_board is not None:
 			final, coord_reason = resolve_lite_partner_conflict(
@@ -1328,6 +1629,63 @@ class ProMediumLevelAgent(ProAgent):
 				reason = coord_reason
 		final_str = ml_action_to_executor_string(final)
 		teammate_message = self._lite_fc_help_message(joint, multi_pot)
+		if self._entropy_comm_active() and entropy_info is not None:
+			try:
+				from proagent.lite_entropy_comm import (
+					build_debug_jsonl_record,
+					entropy_info_to_dict,
+					preserve_strategy_message_and_attach_mla,
+				)
+
+				post_comm = preserve_strategy_message_and_attach_mla(
+					pre_comm=outgoing_comm_pre or {},
+					selected_mla=final_str,
+					current_context=self._last_skill_current_context or {},
+				)
+				post_comm["timestep"] = ts
+				if adoption and adoption.get("adopted"):
+					post_comm["adopted_partner_message"] = True
+					post_comm["adoption_reason"] = adoption.get("reason") or ""
+				self._lite_coord_board.update_entropy_comm(
+					self.agent_index,
+					entropy_info_to_dict(entropy_info),
+					post_comm,
+				)
+				if entropy_comm_log.get("enabled"):
+					entropy_comm_log["outgoing_message"] = post_comm.get("message") or ""
+					entropy_comm_log["outgoing_message_pre_planner"] = (
+						(outgoing_comm_pre or {}).get("message") or ""
+					)
+					entropy_comm_log["outgoing_message_board"] = post_comm.get("message") or ""
+					entropy_comm_log["message_preserved_after_planner"] = post_comm.get(
+						"message_preserved_after_planner"
+					)
+					entropy_comm_log["selected_mla_attached"] = post_comm.get(
+						"selected_mla_attached"
+					)
+					for key in (
+						"intent",
+						"role_self",
+						"role_partner",
+						"message_source",
+						"message_template",
+						"message_overwrite_reason",
+					):
+						if post_comm.get(key) is not None:
+							entropy_comm_log[key] = post_comm.get(key)
+				self._record_entropy_comm_planner_step(
+					timestep=ts,
+					skill_retrieval_log=skill_retrieval_log or {},
+					entropy_comm_log=entropy_comm_log,
+					entropy_info=entropy_info,
+					outgoing_comm_pre=outgoing_comm_pre or {},
+					outgoing_comm_post=post_comm,
+					adoption=adoption or {},
+					partner_entropy_comm=partner_entropy_comm or {},
+					final_ml_action=final_str,
+				)
+			except Exception:
+				pass
 		if self._lite_coord_board is not None:
 			self._lite_coord_board.publish(
 				ts,
@@ -1397,6 +1755,7 @@ class ProMediumLevelAgent(ProAgent):
 				"correction_reason": reason,
 				"final_ml_action": final_str,
 				"current_ml_action": final_str,
+				"entropy_comm": entropy_comm_log,
 			},
 		)
 		self.episode_decision_log.append({
@@ -1479,6 +1838,7 @@ class ProMediumLevelAgent(ProAgent):
 			multi_pot,
 			counter_has_onion=self._counter_has_onion,
 			counter_has_dish=self._counter_has_dish,
+			counter_dish_count=self._counter_dish_count,
 			timestep=ts,
 			partner_plan_block=partner_block,
 			partner_message_block=partner_message_block,
@@ -1506,7 +1866,7 @@ class ProMediumLevelAgent(ProAgent):
 			response = response.split("Scene")[0].strip()
 		parsed_raw = self.parse_ml_action(response, self.agent_index)
 		proposed = canonicalize_ml_action(parsed_raw)
-		skip_lite_correct = (self.layout or "") != "coordination_ring"
+		skip_lite_correct = False
 		if skip_lite_correct:
 			final, reason = proposed, None
 		else:
@@ -1811,9 +2171,72 @@ class ProMediumLevelAgent(ProAgent):
 		lis = [] 
 		for i in counter_list:  
 			if counter_dicts[i] == ' ':  
-				lis.append(i)       
+				lis.append(i)
+		if (
+			getattr(self, "lite_scoring", False)
+			and (self.layout or "") == "forced_coordination"
+			and self.agent_index == 0
+			and "place_obj_on_counter" in (self.current_ml_action or "")
+			and lis
+		):
+			lis = self._fc_sort_counters_near_pots(state, lis)
 		available_plans = mlam._get_ml_actions_for_positions(lis)
-		return available_plans          
+		return available_plans
+
+	def _fc_sort_counters_near_pots(self, state, empty_counters):
+		"""Prefer empty shared-counter tiles closer to pots (FC P0 staging onion)."""
+		try:
+			pot_locs = list(self.mdp.get_pot_locations() or [])
+		except Exception:
+			pot_locs = []
+		if not pot_locs:
+			return empty_counters
+
+		def _manhattan(a, b):
+			return abs(a[0] - b[0]) + abs(a[1] - b[1])
+
+		return sorted(
+			empty_counters,
+			key=lambda c: min(_manhattan(c, p) for p in pot_locs),
+		)
+
+	def _lite_wait_should_approach_cooking_pot(self, state) -> bool:
+		"""Hold dish + soup cooking soon -> path toward pot (not random wait drift)."""
+		if not getattr(self, "lite_scoring", False):
+			return False
+		from proagent.lite_scoring_controller import (
+			_agent_can_deliver_soup,
+			_any_pot_cooking,
+			_any_pot_cooking_soon,
+		)
+		from proagent.overcooked_state_adapter import (
+			build_joint_state,
+			extract_multi_pot_status,
+		)
+
+		joint = build_joint_state(state, self.agent_index, mdp=self.mdp)
+		if joint.self_held != "dish":
+			return False
+		if not _agent_can_deliver_soup(self.layout or "", self.agent_index):
+			return False
+		multi = extract_multi_pot_status(state, mdp=self.mdp)
+		return _any_pot_cooking(multi) and _any_pot_cooking_soon(multi)
+
+	def _lite_motion_goals_wait_near_pot(self, state):
+		"""Motion goals adjacent to cooking/ready pots (same as fill_dish approach)."""
+		am = self.mlam
+		player = state.players[self.agent_index]
+		pot_states_dict = self.mdp.get_pot_states(state)
+		motion_goals = am.pickup_soup_with_dish_actions(
+			pot_states_dict, only_nearly_ready=True
+		)
+		return [
+			mg
+			for mg in motion_goals
+			if self.mlam.motion_planner.is_valid_motion_start_goal_pair(
+				player.pos_and_or, mg
+			)
+		]
 
 	def find_motion_goals(self, state):
 		"""

@@ -1,0 +1,3 @@
+# Copy to openai_api_base.txt (one line). Omit file to use OpenAI default endpoint.
+# Example proxy:
+https://api.openai.com/v1

@@ -9,6 +9,9 @@ EPISODE_FILES = {
     "llm_io": "episode_{tag}_llm_io.jsonl",
     "component_trace": "episode_{tag}_component_trace.jsonl",
     "belief_trace": "episode_{tag}_belief_trace.jsonl",
+    "entropy_comm_trace": "episode_{tag}_entropy_comm_trace.jsonl",
+    "skill_injected_planner": "episode_{tag}_skill_injected_planner.jsonl",
+    "entropy_comm_summary": "episode_{tag}_entropy_comm_summary.json",
     "skill_nodes": "skill_nodes_episode_{tag}.json",
     "skill_extraction": "episode_{tag}_skill_extraction.json",
 }
@@ -18,6 +21,8 @@ EXPERIMENT_FILES = {
     "skill_graph": "skill_graph.json",
     "skill_graph_snapshots": "skill_graph_snapshots/",
     "manifest": "experiment_manifest.json",
+    "entropy_comm_debug": "entropy_comm_debug.jsonl",
+    "entropy_export_report": "entropy_export_report.json",
 }
 
 LLM_COMPONENTS = {
@@ -89,6 +94,9 @@ def build_logging_index(episode_id: int, files_present: Optional[Dict[str, bool]
             "planner_dialog_history": "Full Planner chat history for the episode",
             "explainer_dialog_history": "Full Explainer chat history",
             "episode_belief_log": "Belief / intention snapshots (belief_trace.jsonl)",
+            "entropy_comm_trace": "Per-planner entropy + comm mode (episode_*_entropy_comm_trace.jsonl)",
+            "skill_injected_planner": "Planner calls with skill injected + entropy (episode_*_skill_injected_planner.jsonl)",
+            "entropy_comm_summary": "Mode counts and mode transitions (episode_*_entropy_comm_summary.json)",
             "teammate_real_behavior": "Observed teammate completed ML actions by timestep",
             "teammate_inferred_intention": "Inferred teammate intentions (l3-aip only)",
             "belief_corrections": "Timesteps where inferred != observed",

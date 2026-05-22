@@ -19,6 +19,8 @@ from typing import List, Optional
 
 from proagent.layout_player_functions import LAYOUT_PLAYER_FUNCTIONS
 from proagent.lite_scoring_controller import (
+    FC_COUNTER_MAX_DISHES,
+    LITE_NEAR_READY_STEPS,
     lite_explain_hard_illegal,
 )
 from proagent.overcooked_action_types import MLAction, ml_action_to_executor_string
@@ -59,7 +61,12 @@ def _pot_summary(multi_pot: Optional[MultiPotStatus]) -> str:
         if slot.is_ready:
             parts.append(f"Pot {slot.index}: READY (3 onions cooked)")
         elif slot.is_cooking:
-            parts.append(f"Pot {slot.index}: cooking (3 onions)")
+            if slot.cook_steps_remaining is not None:
+                parts.append(
+                    f"Pot {slot.index}: cooking (~{slot.cook_steps_remaining} steps until ready)"
+                )
+            else:
+                parts.append(f"Pot {slot.index}: cooking (3 onions)")
         else:
             parts.append(f"Pot {slot.index}: {slot.num_onions}/3 onions")
     return "Pots: " + "; ".join(parts) + "."
@@ -68,6 +75,9 @@ def _pot_summary(multi_pot: Optional[MultiPotStatus]) -> str:
 def _counter_summary(
     counter_has_onion: Optional[bool],
     counter_has_dish: Optional[bool],
+    *,
+    layout: str = "",
+    counter_dish_count: Optional[int] = None,
 ) -> str:
     if counter_has_onion is None and counter_has_dish is None:
         return ""
@@ -80,7 +90,57 @@ def _counter_summary(
         bits.append("shared counter HAS dish")
     elif counter_has_dish is False:
         bits.append("shared counter has NO dish")
+    if (layout or "").strip() == "forced_coordination" and counter_dish_count is not None:
+        bits.append(
+            f"shared counter dish count={counter_dish_count} "
+            f"(max {FC_COUNTER_MAX_DISHES} — leave a tile for onions)"
+        )
     return ("Counter: " + ", ".join(bits) + ".") if bits else ""
+
+
+def _pot_timing_tactics(
+    layout: str,
+    agent_idx: int,
+    multi_pot: Optional[MultiPotStatus],
+) -> str:
+    """Travel-saving hints (remaining cook steps + teammate wait split)."""
+    if multi_pot is None or multi_pot.num_cooking == 0:
+        return ""
+    layout_name = (layout or "").strip()
+    is_fc = layout_name == "forced_coordination"
+    can_deliver = not (is_fc and agent_idx == 1) and not (
+        layout_name == "counter_circuit" and agent_idx == 0
+    )
+    lines = [
+        "### Pot timing (save travel)",
+        "Cooking pots show estimated steps until ready (same signal as full ProAgent).",
+    ]
+    if can_deliver:
+        lines.append(
+            f"If any pot has <= {LITE_NEAR_READY_STEPS} steps until ready: pickup_dish "
+            "(counter if HAS dish), then wait(1) while holding dish — the controller walks you "
+            "to the cooking pot (do not stand far away)."
+        )
+    if multi_pot.num_pots >= 2:
+        lines.append(
+            "Two pots: if teammate says they will wait with dish at one pot, YOU supply the "
+            "other pot (pickup_onion / put_onion_in_pot) — do not duplicate wait at the same pot."
+        )
+    else:
+        lines.append(
+            "One pot: if teammate is already waiting with dish at the pot, you need not wait there too."
+        )
+    if is_fc and agent_idx == 0:
+        lines.append(
+            "FC P0: you score at Serving — prefetch dish from counter when few steps remain; "
+            "hold dish with wait(1) while cooking (do not place_obj_on_counter)."
+        )
+    elif is_fc and agent_idx == 1:
+        lines.append(
+            "FC P1: you cannot fill/deliver — stage dish on counter when ready or within "
+            f"~{LITE_NEAR_READY_STEPS} steps; never pickup_dish to wait at the pot."
+        )
+    return "\n".join(lines)
 
 
 def _generic_rules(agent_idx: int) -> str:
@@ -92,7 +152,8 @@ def _generic_rules(agent_idx: int) -> str:
         f"4. If you hold dish AND pot is cooking (not ready)             -> wait(1) or place_obj_on_counter.\n"
         f"5. If you hold onion AND any pot has <3 onions AND is not cooking/ready -> put_onion_in_pot.\n"
         f"6. If hands are empty AND any pot has <3 onions AND is not cooking/ready -> pickup_onion.\n"
-        f"7. If hands are empty AND any pot is cooking (no ready pot)    -> pickup_dish.\n"
+        f"7. If hands are empty AND any pot is cooking (no ready pot)    -> pickup_dish "
+        f"(or wait(1) beside pot if dish already held and <= {LITE_NEAR_READY_STEPS} steps left).\n"
         f"8. Otherwise                                                   -> wait(1).\n"
         "pickup_onion and pickup_dish require EMPTY hands — never while holding anything.\n"
         "When any pot is READY, do NOT choose pickup_onion before pickup_dish/fill/deliver.\n"
@@ -142,14 +203,14 @@ def _layout_tactics(layout: str, agent_idx: int) -> str:
         },
         "counter_circuit": {
             0: (
-                "Tactical focus:\n"
-                "- Use counters as relay points; choose low-detour actions.\n"
-                "- Keep pot fill cycles continuous to prevent long idle cooking gaps.\n"
+                "Tactical focus (supplier):\n"
+                "- Middle counter relay is your main coordination tool with P1.\n"
+                "- Never compete with P1 for pickup_dish when soup is READY.\n"
             ),
             1: (
-                "Tactical focus:\n"
-                "- Run serving loop when soup is ready; otherwise support onion supply.\n"
-                "- Do not tunnel on pickup_dish when pots are still far from READY.\n"
+                "Tactical focus (cook/deliver):\n"
+                "- READY pot -> dish chain immediately; trust P0 for next-pot onions.\n"
+                "- Prefer counter pickup when P0 staged onion/dish on middle counter.\n"
             ),
         },
     }
@@ -218,6 +279,84 @@ _CR_FILL_POT_GOAL = (
 )
 
 
+_CC_COORD_P0 = (
+    "### Teammate coordination (binding — you are Player 0 supplier)\n"
+    "Player 1 owns pickup_dish / fill_dish_with_soup / deliver_soup when soup is READY.\n"
+    "You must NOT pickup_dish for scoring when any pot is READY — stage on middle counter "
+    "or keep filling the next pot.\n"
+    "If teammate message says relay/stage on counter, match it with place_obj_on_counter "
+    "or pickup_onion for the next cycle.\n"
+)
+
+_CC_COORD_P1 = (
+    "### Teammate coordination (binding — you are Player 1 cook/deliver)\n"
+    "When ANY pot is READY you own the dish chain — do NOT wait or pickup_onion for supply.\n"
+    "Player 0 stages onions/dishes on middle counters — pickup from counter when HAS onion/dish.\n"
+    "After deliver_soup, resume dish chain if another pot is already READY.\n"
+)
+
+
+def _counter_circuit_p0_rules() -> str:
+    """P0: supply + middle-counter relay; never steal READY scoring from P1."""
+    return (
+        "You are <Player 0> on counter_circuit (supplier / counter relay).\n"
+        "Map fact: two pots; middle shared counter (state: HAS/NO onion/dish).\n"
+        "Pick the FIRST rule that fits:\n"
+        "Priority 0 (ABSOLUTE): If you hold soup                        -> deliver_soup immediately.\n"
+        "Priority 1: If you hold onion AND a pot accepts another onion  -> put_onion_in_pot.\n"
+        "Priority 2: If empty AND any pot needs onions                  -> pickup_onion (counter if HAS onion).\n"
+        "Priority 3: If you hold onion AND no pot accepts onion         -> place_obj_on_counter (relay to P1).\n"
+        "Priority 4: If you hold dish AND any pot is ready              -> place_obj_on_counter (P1 will fill/deliver).\n"
+        "Priority 5: If you hold dish AND no pot is ready               -> wait(1) near the pot (do NOT place_obj_on_counter).\n"
+        "Priority 6: If empty AND any pot is ready AND another pot needs onions -> pickup_onion (next pot).\n"
+        "Priority 7: If empty AND any pot is ready (no fillable pot now)     -> pickup_onion (prefetch next cycle; do NOT wait).\n"
+        "8. Otherwise                                                   -> pickup_onion or wait(1).\n"
+        "When ANY pot is READY: NEVER pickup_dish, fill_dish_with_soup for scoring — Player 1 does that.\n"
+        "Use middle counter to hand onions (and staged dishes) to Player 1.\n"
+    )
+
+
+def _counter_circuit_p1_rules() -> str:
+    """P1: dish -> fill -> deliver when ready; use counter relay from P0."""
+    return (
+        "You are <Player 1> on counter_circuit (cook & deliver).\n"
+        "Map fact: two pots; middle shared counter (state: HAS/NO onion/dish).\n"
+        "Pick the FIRST rule that fits:\n"
+        "Priority 0 (ABSOLUTE): If you hold soup                        -> deliver_soup immediately.\n"
+        "Priority 1 (ABSOLUTE): If you hold dish AND any pot is ready   -> fill_dish_with_soup immediately.\n"
+        "Priority 2 (ABSOLUTE): If empty AND any pot is ready            -> pickup_dish (counter if HAS dish).\n"
+        "Priority 3: If you hold onion AND a pot accepts another onion  -> put_onion_in_pot.\n"
+        "Priority 4: If empty AND shared counter HAS onion AND pot needs onions -> pickup_onion.\n"
+        "Priority 5: If empty AND any pot needs onions (no ready)       -> pickup_onion.\n"
+        "Priority 6: If empty AND pots cooking (no ready) AND counter has NO dish -> pickup_dish.\n"
+        "7. Otherwise                                                   -> wait(1).\n"
+        "When ANY pot is READY: NEVER wait(1) or pickup_onion — only pickup_dish / fill / deliver.\n"
+        "Trust Player 0 to relay onions and stage dishes on the middle counter.\n"
+    )
+
+
+def _counter_circuit_rules(agent_idx: int) -> str:
+    if agent_idx == 0:
+        return _counter_circuit_p0_rules()
+    return _counter_circuit_p1_rules()
+
+
+def _cramped_room_rules(agent_idx: int) -> str:
+    return (
+        f"You are <Player {agent_idx}> on cramped_room.\n"
+        "Map fact: tight map; avoid blocking the shared pot lane.\n"
+        "Pick the FIRST rule that fits:\n"
+        "Priority 0 (ABSOLUTE): If you hold soup                        -> deliver_soup immediately.\n"
+        "Priority 1 (ABSOLUTE): If you hold dish AND any pot is ready   -> fill_dish_with_soup immediately.\n"
+        "Priority 2 (ABSOLUTE): If empty AND any pot is ready            -> pickup_dish immediately.\n"
+        "Priority 3: If you hold onion AND a pot accepts another onion  -> put_onion_in_pot.\n"
+        "Priority 4: If empty AND any pot needs onions                  -> pickup_onion.\n"
+        "Priority 5: If you hold dish AND pot is cooking (not ready)    -> wait(1) or place_obj_on_counter.\n"
+        "6. Otherwise                                                   -> wait(1).\n"
+        "When ANY pot is READY: do NOT idle — pickup_dish / fill / deliver.\n"
+    )
+
+
 def _coordination_ring_rules(agent_idx: int) -> str:
     """Symmetric ring policy: fill any unfull pot first (both players)."""
     start_hint = (
@@ -240,46 +379,73 @@ def _coordination_ring_rules(agent_idx: int) -> str:
         "Priority 5 (FILL POTS): If empty AND shared counter HAS onion AND a pot needs onions -> pickup_onion.\n"
         "6. If you hold dish AND no pot is ready AND NO pot needs onions -> place_obj_on_counter or wait(1).\n"
         "7. If you hold onion AND NO pot needs onions AND every pot is cooking (none ready) -> place_obj_on_counter.\n"
-        "8. If empty AND NO pot needs onions AND a pot is cooking (no ready) AND counter has NO dish -> pickup_dish.\n"
+        f"8. If empty AND NO pot needs onions AND a pot is cooking (no ready) AND counter has NO dish -> pickup_dish "
+        f"(or wait(1) at pot if <= {LITE_NEAR_READY_STEPS} steps left and you already hold dish).\n"
         "9. Otherwise                                                   -> wait(1).\n"
         "When ANY pot is READY: NEVER pickup_onion — only pickup_dish / fill / deliver.\n"
         "NEVER pickup_dish / place_obj_on_counter while ANY pot still needs onions.\n"
     )
 
 
+_FC_CORE_LOOP = (
+    "CORE FC pipeline (high-score pattern): Player 1 loops pickup_onion -> "
+    "place_obj_on_counter; when a pot cooks, P1 also pickup_dish -> place on counter. "
+    "Player 0 waits only while counter is empty, then pickup_onion from counter -> "
+    "put_onion_in_pot; when soup is ready, pickup_dish -> fill -> deliver_soup.\n"
+)
+
+
 def _fc_p0_rules() -> str:
     return (
-        "You are <Player 0> on forced_coordination.\n"
+        _FC_CORE_LOOP
+        + "You are <Player 0> on forced_coordination.\n"
         "Map fact: you CANNOT reach the onion/dish dispensers. You depend on "
-        "<Player 1> handing items off via the shared counter.\n"
+        "<Player 1> handing items off via the SHARED counter.\n"
+        "Counter fact: the map shows many X tiles, but you may only "
+        "place_obj_on_counter / pickup_onion / pickup_dish on the 3 middle "
+        "shared counters both players can reach (not distant X tiles).\n"
         "Scoring fact: only Player 0 can complete the serving action at Serving (S).\n"
         "Pick the FIRST rule that fits:\n"
         "Priority 0 (ABSOLUTE): If you hold soup                        -> deliver_soup immediately.\n"
         "Priority 1 (ABSOLUTE): If you hold dish AND any pot is ready   -> fill_dish_with_soup immediately.\n"
         "Priority 2 (ABSOLUTE): If empty AND any pot is ready AND shared counter HAS dish -> pickup_dish immediately.\n"
-        "3. If you hold onion                       -> put_onion_in_pot.\n"
-        "4. If empty AND shared counter HAS onion   -> pickup_onion.\n"
-        "5. If empty AND any pot is cooking (no ready pot) AND shared counter HAS dish -> pickup_dish.\n"
-        "6. Otherwise                               -> wait(1).\n"
+        "Priority 2b: If you hold onion AND (any pot READY OR cooking with <= "
+        f"{LITE_NEAR_READY_STEPS} steps left) -> place_obj_on_counter FIRST on "
+        "the nearest empty SHARED counter tile (free hands for dish chain), "
+        "then next step pickup_dish from that same shared counter row.\n"
+        "3. If you hold onion AND a pot still needs onions (not in 2b) -> put_onion_in_pot.\n"
+        "4. If empty AND shared counter HAS onion AND any pot still needs onions "
+        "AND NO pot is ready -> pickup_onion.\n"
+        "5. If you hold dish AND no pot is ready     -> wait(1) beside the cooking pot; do NOT place_obj_on_counter.\n"
+        f"6. If empty AND pot cooking with <= {LITE_NEAR_READY_STEPS} steps left AND counter HAS dish -> pickup_dish, then wait(1) near pot.\n"
+        "7. Otherwise                               -> wait(1).\n"
         "When pot is READY, never prioritize pickup_onion over pickup_dish/fill/deliver.\n"
+        f"While only cooking: prefetch dish from counter only when <= {LITE_NEAR_READY_STEPS} steps remain.\n"
         "NEVER pickup_onion or pickup_dish when the shared counter does not have it.\n"
     )
 
 
 def _fc_p1_rules() -> str:
     return (
-        "You are <Player 1> on forced_coordination.\n"
+        _FC_CORE_LOOP
+        + "You are <Player 1> on forced_coordination.\n"
         "Map fact: you ARE the supplier — you can reach onion/dish dispensers, "
         "but you CANNOT reach pots or serving. Hand items off via the shared counter.\n"
         "Scoring fact: you support supply; Player 0 performs final serving.\n"
         "Pick the FIRST rule that fits:\n"
         "1. If you hold onion                       -> place_obj_on_counter (hand to Player 0).\n"
-        "2. If you hold dish                        -> place_obj_on_counter.\n"
-        "3. If you hold soup                        -> place_obj_on_counter.\n"
-        "4. If empty AND shared counter has NO onion       -> pickup_onion.\n"
-        "5. If empty AND a pot is cooking/ready AND counter has NO dish -> pickup_dish.\n"
-        "6. Otherwise                               -> wait(1).\n"
-        "Do NOT pickup_dish while pots are empty or barely filled — supply onions first.\n"
+        f"2. If you hold dish AND counter dish count < {FC_COUNTER_MAX_DISHES} AND any pot needs onions AND counter has NO onion -> wait(1) (free a tile; do not place dish).\n"
+        f"3. If you hold dish AND counter dish count < {FC_COUNTER_MAX_DISHES} -> place_obj_on_counter.\n"
+        "4. If you hold soup                        -> place_obj_on_counter.\n"
+        "5. If empty AND shared counter has NO onion       -> pickup_onion.\n"
+        f"6. If empty AND counter dish count >= {FC_COUNTER_MAX_DISHES} -> wait(1) or pickup_onion (never pickup_dish).\n"
+        "7. If empty AND ANY pot is cooking or ready AND counter has NO dish -> pickup_dish "
+        "(from dispenser; P0 will need it soon even if counter already has onion).\n"
+        f"8. If empty AND pot cooking with <= {LITE_NEAR_READY_STEPS} steps left AND counter has NO dish -> pickup_dish.\n"
+        "9. If empty AND shared counter has NO onion AND any pot needs onions -> pickup_onion.\n"
+        "10. Otherwise                              -> wait(1).\n"
+        f"NEVER place or pickup_dish when counter already has {FC_COUNTER_MAX_DISHES} dishes.\n"
+        "If any pot still needs onions and counter has NO onion, place onion before staging more dishes.\n"
     )
 
 
@@ -291,6 +457,7 @@ def build_lite_scoring_prompt(
     *,
     counter_has_onion: Optional[bool] = None,
     counter_has_dish: Optional[bool] = None,
+    counter_dish_count: Optional[int] = None,
     timestep: Optional[int] = None,
     partner_plan_block: str = "",
     partner_message_block: str = "",
@@ -300,6 +467,8 @@ def build_lite_scoring_prompt(
     layout_name = (layout or "").strip()
     is_fc = layout_name == "forced_coordination"
     is_cr = layout_name == "coordination_ring"
+    is_cc = layout_name == "counter_circuit"
+    is_cramped = layout_name == "cramped_room"
 
     # A. responsibility / D. priority rules (merged per the user's spec)
     if is_fc and agent_idx == 0:
@@ -308,6 +477,10 @@ def build_lite_scoring_prompt(
         role_block = _fc_p1_rules()
     elif is_cr:
         role_block = _coordination_ring_rules(agent_idx)
+    elif is_cc:
+        role_block = _counter_circuit_rules(agent_idx)
+    elif is_cramped:
+        role_block = _cramped_room_rules(agent_idx)
     else:
         role_block = _layout_role_block(layout_name or "unknown_layout", agent_idx)
 
@@ -319,10 +492,16 @@ def build_lite_scoring_prompt(
         f"<Player {1 - agent_idx}> (teammate) holds {_held_phrase(joint_state.partner_held)}.",
         _pot_summary(multi_pot_state),
     ]
-    counter_line = _counter_summary(counter_has_onion, counter_has_dish)
+    counter_line = _counter_summary(
+        counter_has_onion,
+        counter_has_dish,
+        layout=layout_name,
+        counter_dish_count=counter_dish_count,
+    )
     if counter_line:
         state_lines.append(counter_line)
     state_block = "\n".join(line for line in state_lines if line)
+    timing_block = _pot_timing_tactics(layout_name, agent_idx, multi_pot_state)
 
     # E. output format
     output_block = (
@@ -340,8 +519,12 @@ def build_lite_scoring_prompt(
         "### Current state",
         state_block,
     ]
+    if timing_block:
+        sections.append(timing_block)
     if is_cr:
         sections.append(_CR_COORD_BLOCK)
+    elif is_cc:
+        sections.append(_CC_COORD_P0 if agent_idx == 0 else _CC_COORD_P1)
     if partner_plan_block.strip():
         sections.append(partner_plan_block.strip())
     if partner_message_block.strip():

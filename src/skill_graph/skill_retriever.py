@@ -311,6 +311,7 @@ def build_current_skill_context(
     return {
         "layout": layout,
         "agent_pair": agent_pair,
+        "agent_idx": int(agent_id),
         "team_phase": team_phase,
         "pot_status": pot_status,
         "self_status": self_status,
@@ -652,6 +653,15 @@ def load_skill_graph_from_path(path: Optional[str]) -> Dict[str, Any]:
     graph.setdefault("nodes", [])
     graph.setdefault("edges", [])
     graph.setdefault("episodes", [])
+    domain = graph.get("domain") or {}
+    layout = domain.get("layout") or ""
+    if layout == "forced_coordination" or "forced_coordination" in (path or ""):
+        try:
+            from skill_graph.fc_skill_seeds import seed_fc_domain_graph
+
+            graph = seed_fc_domain_graph(graph)
+        except Exception:
+            pass
     return graph
 
 
